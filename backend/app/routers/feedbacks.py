@@ -70,6 +70,8 @@ def create_feedback(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_project_access(AccessLevel.read_only)),
 ):
+    if current_user.role not in (UserRole.doctor, UserRole.admin):
+        raise HTTPException(status_code=403, detail="Only doctors or system admins can create model feedback")
     _get_version_or_404(version_id, project_id, db)
     feedback = Feedback(
         target_version_id=version_id,
