@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import api from '../api/client'
+import { formatDateTime } from '../utils/format'
 
 const REPORT_TYPES = [
   ['all', '全部類型'],
@@ -111,7 +112,11 @@ export default function ReportsPanel({ projectId, versionId, canUpload = true })
             <select value={reportType} onChange={(event) => setReportType(event.target.value)} style={fieldStyle}>
               {REPORT_TYPES.filter(([value]) => value !== 'all').map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
-            <input type="file" onChange={(event) => setFile(event.target.files?.[0] || null)} style={{ color: '#324156', fontSize: 12 }} />
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px', border: '1px dashed #c8d3e2', borderRadius: 8, background: '#f8fafc', cursor: 'pointer', fontSize: 12 }}>
+              <input type="file" onChange={(event) => setFile(event.target.files?.[0] || null)} style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }} />
+              <span style={{ padding: '4px 9px', border: '1px solid #b8c4d6', borderRadius: 6, background: '#fff', color: '#334155', fontWeight: 800, whiteSpace: 'nowrap' }}>選擇檔案</span>
+              <span style={{ color: file ? '#172033' : '#7b889b', overflowWrap: 'anywhere' }}>{file ? file.name : '尚未選擇'}</span>
+            </label>
             <button disabled={submitting || !name.trim() || !file} style={{ padding: '8px 12px', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 700, opacity: submitting || !name.trim() || !file ? 0.55 : 1 }}>
               {submitting ? '上傳中...' : '上傳報告'}
             </button>
@@ -149,7 +154,7 @@ export default function ReportsPanel({ projectId, versionId, canUpload = true })
           <div key={report.report_id} style={{ display: 'grid', gap: 8, marginBottom: 8, padding: 10, background: preview?.report_id === report.report_id ? '#e8efff' : '#f8fafc', borderRadius: 6, border: `1px solid ${preview?.report_id === report.report_id ? '#8fb4ff' : '#dbe3ef'}` }}>
             <div>
               <div style={{ color: '#172033', fontSize: 13, fontWeight: 800 }}>{report.name}</div>
-              <span style={{ color: '#66758f', fontSize: 12 }}>{typeLabel(report.report_type)} · {new Date(report.created_at).toLocaleString()}</span>
+              <span style={{ color: '#66758f', fontSize: 12 }}>{typeLabel(report.report_type)} · {formatDateTime(report.created_at)}</span>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button type="button" onClick={() => previewReport(report)} style={buttonStyle}>預覽</button>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import api from '../api/client'
+import { formatDateTime } from '../utils/format'
 
 const ROLE_LABELS = { admin: '系統管理員', engineer: '工程師', doctor: '醫師', vendor: '廠商' }
 const ACCESS_LABELS = { read_only: '唯讀', edit: '可編輯', admin: '專案管理' }
@@ -69,7 +70,7 @@ export default function ProjectMembersPanel({ projectId }) {
               <select value={member.access_level} onChange={async (event) => { await api.post(`/projects/${projectId}/members`, null, { params: { user_id: member.user_id, access_level: event.target.value } }); load() }} style={{ ...fieldStyle, padding: '6px 8px', fontSize: 12 }}>
                 {Object.entries(ACCESS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
-              <span style={{ color: '#66758f' }}>{member.last_activity_at ? new Date(member.last_activity_at).toLocaleString() : '尚無紀錄'}</span>
+              <span style={{ color: '#66758f' }}>{member.last_activity_at ? formatDateTime(member.last_activity_at) : '尚無紀錄'}</span>
               <button onClick={() => removeMember(member)} style={{ ...buttonStyle, background: '#b42318', padding: '6px 10px' }}>移除</button>
             </div>
           ))}

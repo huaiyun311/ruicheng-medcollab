@@ -55,16 +55,16 @@
 
 .project-review-grid {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) 320px;
+  grid-template-columns: 220px minmax(0, 1fr) 340px;
   gap: 16px;
-  height: calc(100vh - 190px);
+  height: max(560px, calc(100vh - 300px));
 }
 
 .project-viewer-frame {
   border-radius: 8px;
   overflow: hidden;
   border: 1px solid #cfd9e8;
-  min-height: 520px;
+  min-height: 0;
   background: #111827;
 }
 

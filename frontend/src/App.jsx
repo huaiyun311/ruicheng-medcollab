@@ -105,7 +105,7 @@ function PermissionDenied() {
 function PageLoading() {
   return (
     <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: '#0f172a', color: '#94a3b8' }}>
-      Loading...
+      載入中…
     </div>
   )
 }

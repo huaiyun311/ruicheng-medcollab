@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import ReactFlow, { Background, Controls, MiniMap, MarkerType, Position, useEdgesState, useNodesState } from 'reactflow'
+import ReactFlow, { Background, Controls, Handle, MiniMap, MarkerType, Position, useEdgesState, useNodesState } from 'reactflow'
 import 'reactflow/dist/style.css'
 import api from '../api/client'
+import { formatDateTime, FEEDBACK_STATUS_LABELS as FEEDBACK_LABELS, ROLE_LABELS, VERSION_STATUS_LABELS } from '../utils/format'
 
-const STATUS_LABELS = { draft: '草稿', locked: '已鎖定', uploading: '上傳中' }
-const FEEDBACK_STATUS_LABELS = { submitted: '已提出', converted: '已轉需求' }
+const STATUS_LABELS = VERSION_STATUS_LABELS
+const FEEDBACK_STATUS_LABELS = FEEDBACK_LABELS
 const REPORT_TYPE_LABELS = {
   material_test: '材料測試',
   inspection: '檢驗報告',
@@ -26,69 +27,82 @@ function versionNumber(node) {
   return match ? Number(match[1]) : 0
 }
 
-function formatDate(value) {
-  if (!value) return '未記錄'
-  return new Date(value).toLocaleString()
-}
+const formatDate = (value) => formatDateTime(value)
 
 function compactText(value, length = 70) {
   if (!value) return ''
   return value.length > length ? `${value.slice(0, length)}...` : value
 }
 
+const CHILD_W = 300
+const VERSION_GAP = 120
+
+function TraceCard({ data }) {
+  const hidden = { opacity: 0, width: 8, height: 8 }
+  return (
+    <>
+      <Handle type="target" position={Position.Left} id="left" style={hidden} isConnectable={false} />
+      <Handle type="target" position={Position.Top} id="top" style={hidden} isConnectable={false} />
+      {data.body}
+      <Handle type="source" position={Position.Right} id="right" style={hidden} isConnectable={false} />
+      <Handle type="source" position={Position.Bottom} id="bottom" style={hidden} isConnectable={false} />
+    </>
+  )
+}
+
+const NODE_TYPES = { trace: TraceCard }
+
 function layoutGraph(traceData) {
   const rawNodes = traceData.nodes || []
   const rawEdges = traceData.edges || []
   const versions = rawNodes.filter((node) => node.data?.kind === 'model_version').sort((a, b) => versionNumber(a) - versionNumber(b))
-  const feedbacks = rawNodes.filter((node) => node.data?.kind === 'feedback')
-  const reports = rawNodes.filter((node) => node.data?.kind === 'report')
+  const isVersion = (id) => versions.some((node) => node.id === id)
 
-  const versionX = new Map()
-  versions.forEach((node, index) => versionX.set(node.id, index * 320))
-
-  const childPositions = new Map()
-  const placeChildren = (items, y, rowOffset) => {
-    const grouped = new Map()
-    rawEdges.forEach((edge) => {
-      if (!items.some((node) => node.id === edge.target)) return
-      if (!grouped.has(edge.source)) grouped.set(edge.source, [])
-      grouped.get(edge.source).push(edge.target)
-    })
-    items.forEach((node, fallbackIndex) => {
-      const source = rawEdges.find((edge) => edge.target === node.id)?.source
-      const siblings = grouped.get(source) || [node.id]
-      const siblingIndex = Math.max(0, siblings.indexOf(node.id))
-      const baseX = versionX.get(source) ?? fallbackIndex * 280
-      childPositions.set(node.id, {
-        x: baseX + (siblingIndex - (siblings.length - 1) / 2) * 250 + rowOffset,
-        y,
-      })
-    })
-  }
-  placeChildren(feedbacks, 290, -70)
-  placeChildren(reports, 560, 70)
+  // 每個版本底下排它處理的回饋與報告；欄寬依子節點數量決定，避免卡片互相重疊。
+  const childrenOf = new Map(versions.map((node) => [node.id, { feedback: [], report: [] }]))
+  const orphans = []
+  rawNodes.forEach((node) => {
+    const kind = node.data?.kind
+    if (kind !== 'feedback' && kind !== 'report') return
+    const source = rawEdges.find((edge) => edge.target === node.id && isVersion(edge.source))?.source
+    if (source && childrenOf.has(source)) childrenOf.get(source)[kind].push(node.id)
+    else orphans.push(node.id)
+  })
 
   const positions = new Map()
-  versions.forEach((node, index) => positions.set(node.id, { x: index * 320, y: 40 }))
-  childPositions.forEach((position, id) => positions.set(id, position))
+  let cursor = 0
+  versions.forEach((node) => {
+    const kids = childrenOf.get(node.id)
+    const columns = Math.max(1, kids.feedback.length, kids.report.length)
+    const width = columns * CHILD_W
+    const center = cursor + width / 2
+    positions.set(node.id, { x: center - 130, y: 0 })
+    ;[['feedback', 230], ['report', 470]].forEach(([kind, y]) => {
+      const list = kids[kind]
+      list.forEach((id, index) => positions.set(id, { x: center - (list.length * CHILD_W) / 2 + index * CHILD_W + 10, y }))
+    })
+    cursor += width + VERSION_GAP
+  })
+  orphans.forEach((id, index) => positions.set(id, { x: index * CHILD_W, y: 700 }))
 
+  const latestVersion = Math.max(0, ...versions.map(versionNumber))
   const nodes = rawNodes.map((node) => {
     const meta = KIND_META[node.data?.kind] || KIND_META.model_version
+    const superseded = node.data?.kind === 'model_version' && node.data?.status === 'draft' && versionNumber(node) < latestVersion
     return {
       ...node,
+      type: 'trace',
       position: positions.get(node.id) || node.position || { x: 0, y: 0 },
-      sourcePosition: Position.Bottom,
-      targetPosition: node.data?.kind === 'model_version' ? Position.Right : Position.Top,
       data: {
         ...node.data,
+        superseded,
         title: node.data?.label,
-        label: <TraceNode data={node.data} meta={meta} />,
+        body: <TraceNode data={{ ...node.data, superseded }} meta={meta} />,
       },
       style: {
         borderRadius: 8,
         padding: 0,
-        minWidth: node.data?.kind === 'model_version' ? 230 : 250,
-        maxWidth: 280,
+        width: node.data?.kind === 'model_version' ? 260 : 280,
         background: '#fff',
         border: `1px solid ${meta.color}`,
         color: '#172033',
@@ -97,12 +111,16 @@ function layoutGraph(traceData) {
     }
   })
 
-  const edges = rawEdges.map((edge, index) => {
+  const edges = rawEdges.map((edge) => {
     const stroke = edge.style?.stroke || '#64748b'
     const isVersionEdge = edge.label === 'previous version'
+    // 後端的版本邊是「新版 → 前一版」；畫面上改成由左到右「舊版 → 新版」，比較好讀。
+    const base = isVersionEdge
+      ? { ...edge, source: edge.target, target: edge.source, sourceHandle: 'right', targetHandle: 'left' }
+      : { ...edge, sourceHandle: 'bottom', targetHandle: 'top' }
     return {
-      ...edge,
-      type: isVersionEdge ? 'smoothstep' : 'step',
+      ...base,
+      type: isVersionEdge ? 'straight' : 'smoothstep',
       label: translateEdge(edge.label),
       markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
       style: {
@@ -112,7 +130,6 @@ function layoutGraph(traceData) {
       },
       labelStyle: { fontSize: 11, fill: '#324156', fontWeight: 800 },
       labelBgStyle: { fill: '#f8fafc', fillOpacity: 0.95 },
-      pathOptions: { offset: 32 + index * 8 },
     }
   })
 
@@ -126,20 +143,20 @@ function TraceNode({ data, meta }) {
   return (
     <div style={{ padding: 12, textAlign: 'left' }}>
       <div style={{ color: meta.color, fontSize: 11, fontWeight: 900, letterSpacing: 0 }}>{meta.label}</div>
-      <div style={{ fontWeight: 900, fontSize: 16, marginTop: 5 }}>{data.label}</div>
+      <div style={{ fontWeight: 900, fontSize: 16, marginTop: 5 }}>{data.kind === 'feedback' ? `回饋 #${String(data.label).replace(/\D/g, '')}` : data.label}</div>
       {isVersion && (
         <>
-          <div style={{ color: '#324156', fontSize: 12, marginTop: 4 }}>{STATUS_LABELS[data.status] || data.status}</div>
+          <div style={{ color: data.status === 'locked' ? '#137447' : data.superseded ? '#64748b' : '#a44b00', fontSize: 12, marginTop: 4, fontWeight: 700 }}>{data.superseded ? '已被新版取代' : (STATUS_LABELS[data.status] || data.status)}</div>
+          {data.description && <div style={{ color: '#324156', fontSize: 12, marginTop: 4 }}>{compactText(data.description, 40)}</div>}
           <div style={{ color: '#66758f', fontSize: 11, marginTop: 4 }}>{formatDate(data.timestamp)}</div>
-          <div style={{ color: signoffName ? '#137447' : '#a44b00', fontSize: 11, marginTop: 4 }}>
-            {signoffName ? `簽核：${signoffName}` : '尚未簽核'}
-          </div>
+          {signoffName && <div style={{ color: '#137447', fontSize: 11, marginTop: 4, fontWeight: 700 }}>簽核：{signoffName}</div>}
         </>
       )}
       {data.kind === 'feedback' && (
         <>
           <div style={{ color: '#324156', fontSize: 12, marginTop: 5 }}>{compactText(data.content, 58)}</div>
-          <div style={{ color: '#66758f', fontSize: 11, marginTop: 5 }}>{FEEDBACK_STATUS_LABELS[data.status] || data.status}</div>
+          <div style={{ color: '#66758f', fontSize: 11, marginTop: 5 }}>{data.author_name || '醫師'}{data.raised_on_version ? `・提出於 v${data.raised_on_version}` : ''}</div>
+          <div style={{ color: data.status === 'converted' ? '#137447' : '#a44b00', fontSize: 11, marginTop: 5, fontWeight: 700 }}>{FEEDBACK_STATUS_LABELS[data.status] || data.status}</div>
         </>
       )}
       {isReport && (
@@ -187,20 +204,20 @@ export default function TraceabilityPage() {
   }), [nodes])
 
   return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', background: '#f3f6fa', color: '#172033' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '16px 24px', borderBottom: '1px solid #dbe3ef', background: '#fff' }}>
-        <button onClick={() => navigate(`/projects/${id}`)} style={secondaryButton}>返回</button>
+    <div className="trace-page">
+      <div className="trace-header">
+        <button onClick={() => navigate(`/projects/${id}`)} style={secondaryButton}>← 回專案</button>
         <div>
           <h2 style={{ margin: 0 }}>{project?.name || `專案 #${id}`} / 溯源圖</h2>
           <div style={{ color: '#66758f', fontSize: 12, marginTop: 3 }}>
-            版本脈絡、醫師回饋、報告證據與簽核資訊
+            每一版從哪一版改來、回應了哪些醫師意見、由誰簽核
           </div>
         </div>
         {versions.length > 0 && (
           <select
             value={selectedVersionId || ''}
             onChange={(event) => setSelectedVersionId(Number(event.target.value))}
-            style={{ marginLeft: 'auto', padding: '8px 12px', borderRadius: 6, border: '1px solid #d2dbe8', background: '#f8fafc', color: '#172033' }}
+            className="trace-select"
           >
             {versions.map((version) => (
               <option key={version.version_id} value={version.version_id}>
@@ -211,7 +228,7 @@ export default function TraceabilityPage() {
         )}
       </div>
 
-      <div style={{ flex: 1, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 360px', minHeight: 0 }}>
+      <div className="trace-layout">
         <div style={{ position: 'relative', minHeight: 0 }}>
           {versions.length === 0 ? (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#64748b' }}>
@@ -223,9 +240,10 @@ export default function TraceabilityPage() {
               edges={edges}
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
+              nodeTypes={NODE_TYPES}
               onNodeClick={(_, node) => setSelectedNode(node)}
               fitView
-              fitViewOptions={{ padding: 0.2 }}
+              fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
               minZoom={0.25}
               style={{ background: '#f8fafc' }}
             >
@@ -239,7 +257,7 @@ export default function TraceabilityPage() {
           )}
         </div>
 
-        <aside style={{ borderLeft: '1px solid #dbe3ef', background: '#fff', padding: 18, overflow: 'auto' }}>
+        <aside className="trace-aside">
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 18 }}>
             <MiniStat label="版本" value={summary.versions} color="#2f63e6" />
             <MiniStat label="回饋" value={summary.feedbacks} color="#137447" />
@@ -277,16 +295,17 @@ function NodeDetails({ node }) {
   const data = node.data || {}
   const rows = [
     ['類型', KIND_META[data.kind]?.label || data.kind],
-    ['標題', data.title || data.label],
-    ['狀態', data.kind === 'feedback' ? FEEDBACK_STATUS_LABELS[data.status] : STATUS_LABELS[data.status]],
+    ['標題', data.kind === 'feedback' ? `回饋 #${String(data.title || data.label).replace(/\D/g, '')}` : (data.title || data.label)],
+    ['狀態', data.kind === 'feedback' ? FEEDBACK_STATUS_LABELS[data.status] : (data.superseded ? '已被新版取代' : STATUS_LABELS[data.status])],
     ['建立時間', formatDate(data.timestamp || data.created_at)],
-    ['簽核者', data.signoff_user_snapshot?.name],
+    ['簽核者', data.signoff_user_snapshot?.name ? `${data.signoff_user_snapshot.name}（${ROLE_LABELS[data.signoff_user_snapshot.role] || data.signoff_user_snapshot.role}）` : undefined],
     ['簽核時間', formatDate(data.signed_off_at)],
     ['簽核理由', data.signoff_reason],
     ['報告類型', REPORT_TYPE_LABELS[data.report_type] || data.report_type],
-    ['材料 ID', data.material_id],
+    ['提出者', data.author_name],
+    ['提出於', data.raised_on_version ? `v${data.raised_on_version}` : undefined],
     ['內容', data.content],
-    ['Hash', data.hash_value],
+    ['SHA-256', data.hash_value],
   ].filter(([, value]) => value !== undefined && value !== null && value !== '' && value !== '未記錄')
 
   return (
@@ -294,7 +313,7 @@ function NodeDetails({ node }) {
       {rows.map(([label, value]) => (
         <div key={label} style={{ marginBottom: 14 }}>
           <div style={{ color: '#66758f', fontSize: 12 }}>{label}</div>
-          <div style={{ color: '#172033', fontSize: 13, wordBreak: label === 'Hash' ? 'break-all' : 'normal', marginTop: 3 }}>{value}</div>
+          <div style={{ color: '#172033', fontSize: 13, wordBreak: label === 'SHA-256' ? 'break-all' : 'normal', marginTop: 3 }}>{value}</div>
         </div>
       ))}
       {data.file_url && (
@@ -307,7 +326,7 @@ function NodeDetails({ node }) {
 }
 
 function translateEdge(label) {
-  return ({ 'previous version': '前一版', feedback: '回饋', report: '報告' })[label] || label
+  return ({ 'previous version': '改版', feedback: '回應', report: '附件報告' })[label] || label
 }
 
-const secondaryButton = { padding: '8px 14px', borderRadius: 6, border: 'none', background: '#5b6b82', color: '#fff', cursor: 'pointer', fontWeight: 800 }
+const secondaryButton = { padding: '8px 14px', borderRadius: 6, border: '1px solid #d2dbe8', background: '#fff', color: '#334155', cursor: 'pointer', fontWeight: 800, whiteSpace: 'nowrap' }

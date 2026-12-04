@@ -8,7 +8,7 @@ from typing import List
 from app.database import get_db
 from app.dependencies.rbac import require_project_access
 from app.models.cost import Cost
-from app.models.feedback import Feedback
+from app.models.feedback import Feedback, FeedbackStatus
 from app.models.material import Material
 from app.models.model_version import ModelVersion, VersionStatus
 from app.models.product import Product
@@ -126,7 +126,7 @@ def add_reference(
     version_id: int,
     body: ReferenceEdgeCreate,
     db: Session = Depends(get_db),
-    _: User = Depends(require_project_access(AccessLevel.edit)),
+    current_user: User = Depends(require_project_access(AccessLevel.edit)),
 ):
     _get_version_or_404(version_id, project_id, db)
     try:
@@ -161,6 +161,20 @@ def add_reference(
 
     edge = ReferenceEdge(source_version_id=version_id, target_type=target_type, target_id=body.target_id)
     db.add(edge)
+    if target_type == TargetType.feedback:
+        # 新版本回應了這則回饋：標記為已處理，並寫入時間線。
+        source = _get_version_or_404(version_id, project_id, db)
+        target.status = FeedbackStatus.converted
+        record_event(
+            db,
+            project_id=project_id,
+            actor_id=current_user.user_id,
+            event_type="feedback.addressed",
+            target_type="feedback",
+            target_id=target.feedback_id,
+            summary=f"v{source.version_number} 回應醫師回饋 #{target.feedback_id}",
+            payload_json={"version_id": version_id},
+        )
     db.commit()
     db.refresh(edge)
     return edge
@@ -375,6 +389,8 @@ def get_traceability(
                     "content": feedback.content,
                     "status": feedback.status.value,
                     "author_id": feedback.author_id,
+                    "author_name": feedback.author_name,
+                    "raised_on_version": getattr(versions_by_id.get(feedback.target_version_id), "version_number", None),
                     "coordinates": feedback.coordinates,
                 },
                 style={"background": "#14532d", "border": "2px solid #22c55e", "color": "#f1f5f9"},

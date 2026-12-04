@@ -20,7 +20,7 @@ router = APIRouter(prefix="/api/v1/projects", tags=["workspace"])
 
 
 def _version_file_name(version: ModelVersion) -> str:
-    return f"3D model v{version.version_number}"
+    return f"3D 模型 v{version.version_number}"
 
 
 def _version_file_status(status: VersionStatus) -> str:

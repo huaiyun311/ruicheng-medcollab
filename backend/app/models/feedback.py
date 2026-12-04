@@ -2,7 +2,7 @@ import enum
 from datetime import datetime
 from typing import Optional
 from sqlalchemy import String, Text, JSON, Enum as SAEnum, DateTime, ForeignKey
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .base import Base, SoftDeleteMixin
 
 
@@ -23,3 +23,12 @@ class Feedback(Base, SoftDeleteMixin):
         SAEnum(FeedbackStatus), default=FeedbackStatus.submitted, nullable=False
     )
     resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    author = relationship("User", lazy="joined")
+
+    @property
+    def author_name(self) -> Optional[str]:
+        return self.author.name if self.author else None
+
+    @property
+    def author_role(self) -> Optional[str]:
+        return self.author.role.value if self.author else None

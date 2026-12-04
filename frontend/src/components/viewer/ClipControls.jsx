@@ -3,7 +3,7 @@ import useViewerStore from '../../store/viewerStore'
 const AXES = ['x', 'y', 'z']
 const COLORS = { x: '#ef4444', y: '#22c55e', z: '#3b82f6' }
 
-export default function ClipControls() {
+export default function ClipControls({ compact = false, onClose }) {
   const { clipAxes, clipRange, setClip } = useViewerStore()
 
   const resetCuts = () => {
@@ -13,30 +13,26 @@ export default function ClipControls() {
   return (
     <div style={{
       position: 'absolute',
-      bottom: 16,
-      left: 16,
-      background: 'rgba(15,23,42,0.9)',
+      zIndex: 7,
+      ...(compact ? { left: 12, right: 12, bottom: 48 } : { right: 12, bottom: 12, width: 300 }),
+      background: 'rgba(15,23,42,0.94)',
       border: '1px solid #334155',
-      borderRadius: 8,
-      padding: '14px 16px',
+      borderRadius: 10,
+      padding: '12px 14px',
       color: '#f1f5f9',
-      width: 300,
     }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 8 }}>
         <div>
           <div style={{ fontSize: 13, color: '#e2e8f0', fontWeight: 800 }}>剖面切割</div>
-          <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>依 XYZ 軸切開模型</div>
+          <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>沿 X／Y／Z 軸切開，查看內部結構</div>
         </div>
-        <button
-          type="button"
-          onClick={resetCuts}
-          style={{ border: '1px solid #334155', background: '#0f172a', color: '#cbd5e1', borderRadius: 6, padding: '5px 9px', cursor: 'pointer', fontSize: 12 }}
-        >
-          重設
-        </button>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button type="button" onClick={resetCuts} style={smallButton}>重設</button>
+          {onClose && <button type="button" onClick={onClose} style={smallButton} aria-label="關閉剖面">✕</button>}
+        </div>
       </div>
       {AXES.map((axis) => (
-        <div key={axis} style={{ display: 'grid', gridTemplateColumns: '72px 1fr 52px', alignItems: 'center', gap: 10, marginBottom: 9 }}>
+        <div key={axis} style={{ display: 'grid', gridTemplateColumns: '64px 1fr 44px', alignItems: 'center', gap: 10, marginBottom: 8 }}>
           <button
             type="button"
             onClick={() => setClip(axis, { enabled: !clipAxes[axis].enabled })}
@@ -66,10 +62,12 @@ export default function ClipControls() {
             style={{ width: '100%', accentColor: COLORS[axis], opacity: clipAxes[axis].enabled ? 1 : 0.35 }}
           />
           <span style={{ fontSize: 12, color: clipAxes[axis].enabled ? '#e2e8f0' : '#64748b', textAlign: 'right' }}>
-            {clipAxes[axis].enabled ? clipAxes[axis].constant.toFixed(0) : '關閉'}
+            {clipAxes[axis].enabled ? `${clipAxes[axis].constant.toFixed(0)} mm` : '關閉'}
           </span>
         </div>
       ))}
     </div>
   )
 }
+
+const smallButton = { border: '1px solid #334155', background: '#0f172a', color: '#cbd5e1', borderRadius: 6, padding: '5px 9px', cursor: 'pointer', fontSize: 12 }

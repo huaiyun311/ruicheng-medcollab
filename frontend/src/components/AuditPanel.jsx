@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import api from '../api/client'
+import { formatDateTime } from '../utils/format'
 
 const ACTION_COLORS = {
   create: '#60a5fa',
@@ -97,7 +98,7 @@ export default function AuditPanel({ compact = false }) {
                 <span style={{ color: ACTION_COLORS[log.action] || '#66758f', whiteSpace: 'nowrap', fontSize: 12 }}>{ACTION_LABELS[log.action] || log.action}</span>
               </div>
               <div style={{ color: '#66758f', fontSize: 12, marginTop: 6 }}>
-                {new Date(log.timestamp).toLocaleString()} · {log.ip_address || '無 IP'}
+                {formatDateTime(log.timestamp)} · {log.ip_address || '無 IP'}
               </div>
             </button>
           ))}

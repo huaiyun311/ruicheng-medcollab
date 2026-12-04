@@ -9,12 +9,14 @@ import ReportsPanel from '../components/ReportsPanel'
 import api from '../api/client'
 import useAuthStore from '../store/authStore'
 import useViewerStore from '../store/viewerStore'
+import { errorText } from '../utils/errors'
+import { eventLabel, formatDateTime, itemStatusLabel, sourceLabel, VERSION_STATUS_LABELS, ROLE_LABELS } from '../utils/format'
 import '../styles/projectDetail.css'
 
 const ModelViewer = lazy(() => import('../components/viewer/ModelViewer'))
 
-const STATUS_COLOR = { draft: '#3b82f6', locked: '#22c55e', uploading: '#f59e0b' }
-const STATUS_LABELS = { draft: '草稿', locked: '已鎖定', uploading: '上傳中' }
+const STATUS_COLOR = { draft: '#b45309', locked: '#15803d', uploading: '#2563eb', superseded: '#64748b' }
+const STATUS_LABELS = VERSION_STATUS_LABELS
 const TAB_LABELS = {
   Status: '狀態',
   Files: '檔案',
@@ -40,6 +42,7 @@ const SOURCE_LABELS = {
   customer_supplied: '客供',
 }
 const CHUNK_SIZE = 5 * 1024 * 1024
+const UPLOAD_STATUS_TEXT = { QUEUED: '排隊等待處理', PROCESSING: '正在合併分塊、驗證雜湊並計算體積', DONE: '處理完成', FAILED: '處理失敗' }
 
 function resolveModelUrl(fileUrl) {
   if (!fileUrl || fileUrl === 'placeholder') return null
@@ -53,9 +56,18 @@ async function sha256Hex(file) {
   return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-function formatDate(value) {
-  if (!value) return '未記錄'
-  return new Date(value).toLocaleString()
+const formatDate = (value) => formatDateTime(value)
+
+function displayStatus(version, versions) {
+  const latest = Math.max(0, ...versions.map((item) => item.version_number))
+  if (version.status === 'draft' && version.version_number < latest) return 'superseded'
+  return version.status
+}
+
+function statusText(version, versions) {
+  const status = displayStatus(version, versions)
+  if (status === 'superseded') return '已被新版取代'
+  return STATUS_LABELS[status] || status
 }
 
 function Stat({ label, value, tone = '#bfdbfe', note }) {
@@ -89,7 +101,7 @@ export default function ProjectDetailPage() {
   const [uploadMessage, setUploadMessage] = useState('')
   const [bomNonce, setBomNonce] = useState(0)
   const [feedbackNonce, setFeedbackNonce] = useState(0)
-  const [uploadForm, setUploadForm] = useState({ material_id: '', parent_version_id: '', description: '', file: null })
+  const [uploadForm, setUploadForm] = useState({ material_id: '', parent_version_id: '', description: '', file: null, addressed: [] })
   const [signoffForm, setSignoffForm] = useState({ reason: '', password: '' })
   const [statusBanner, setStatusBanner] = useState(null)
   const bannerTimer = useRef(null)
@@ -132,6 +144,15 @@ export default function ProjectDetailPage() {
     const projectRow = projectResponse.data
     setProject(projectRow)
     setVersions(versionRows)
+    // 預設以最新版本當父版本、沿用它的材料，工程師上傳新版時少選兩次。
+    const latestRow = versionRows[versionRows.length - 1]
+    if (latestRow) {
+      setUploadForm((form) => (form.parent_version_id || form.material_id ? form : {
+        ...form,
+        parent_version_id: String(latestRow.version_id),
+        material_id: String(latestRow.material_id || ''),
+      }))
+    }
     setMaterials(materialsResponse.data)
     setReports(reportsResponse.data)
     setWorkspaceFiles(filesResponse.data)
@@ -156,8 +177,18 @@ export default function ProjectDetailPage() {
     Promise.resolve().then(() => refreshWorkspace())
   }, [refreshWorkspace])
 
+  const parentFeedbacks = useMemo(() => (
+    uploadForm.parent_version_id
+      ? feedbacks.filter((feedback) => String(feedback.target_version_id) === String(uploadForm.parent_version_id))
+      : []
+  ), [feedbacks, uploadForm.parent_version_id])
+  const isLocked = activeVersion?.status === 'locked'
+  const isSuperseded = Boolean(activeVersion) && displayStatus(activeVersion, versions) === 'superseded'
+
   const canUpload = useMemo(() => uploadForm.material_id && uploadForm.file && !uploading, [uploadForm, uploading])
-  const draftVersions = versions.filter((version) => version.status === 'draft')
+  const latestNumber = Math.max(0, ...versions.map((version) => version.version_number))
+  // 已經有新版本的草稿不再需要簽核，視為「已被新版取代」。
+  const draftVersions = versions.filter((version) => version.status === 'draft' && version.version_number === latestNumber)
   const pendingFeedbacks = feedbacks.filter((feedback) => feedback.status === 'submitted')
   const missingReports = REQUIRED_REPORTS.filter((type) => !reports.some((report) => report.report_type === type))
   const uploadDisabledReason = useMemo(() => {
@@ -189,7 +220,7 @@ export default function ProjectDetailPage() {
     const eventItems = events.slice(0, 4).map((event) => ({
       key: `event-${event.event_id}`,
       title: event.summary,
-      detail: event.event_type,
+      detail: eventLabel(event.event_type),
       time: event.created_at,
     }))
     return [...eventItems, ...versionItems, ...reportItems, ...feedbackItems].slice(0, 6)
@@ -240,24 +271,41 @@ export default function ProjectDetailPage() {
       setUploadProgress(75)
       setUploadMessage('背景處理已排程')
 
+      const addressed = [...uploadForm.addressed]
       const poll = window.setInterval(async () => {
-        const { data: status } = await api.get(`/projects/${id}/versions/${init.version_id}/upload/status/${completed.job_id}`)
+        let status
+        try {
+          ({ data: status } = await api.get(`/projects/${id}/versions/${init.version_id}/upload/status/${completed.job_id}`))
+        } catch {
+          return
+        }
         setUploadProgress(status.progress)
-        setUploadMessage(status.message || status.status)
+        setUploadMessage(UPLOAD_STATUS_TEXT[status.status] || status.message || status.status)
         if (status.status === 'DONE' || status.status === 'FAILED') {
           window.clearInterval(poll)
+          let linked = 0
+          if (status.status === 'DONE') {
+            for (const feedbackId of addressed) {
+              await api.post(`/projects/${id}/versions/${init.version_id}/references`, { target_type: 'feedback', target_id: feedbackId })
+                .then(() => { linked += 1 })
+                .catch(() => {})
+            }
+          }
           setUploading(false)
-          setUploadForm({ material_id: '', parent_version_id: '', description: '', file: null })
-          await refreshVersions()
+          setUploadForm({ material_id: '', parent_version_id: '', description: '', file: null, addressed: [] })
+          const freshVersions = await refreshVersions()
           await refreshWorkspace()
-          if (status.status === 'FAILED') showStatus('上傳處理失敗，請檢查 worker 紀錄。', 'error')
-          if (status.status === 'DONE') showStatus('上傳完成，版本清單已更新。', 'success')
+          // 上傳成功就直接切到新版本，醫師與工程師看到的就是剛上傳的檔案。
+          const uploaded = freshVersions.find((version) => version.version_id === init.version_id)
+          if (status.status === 'DONE' && uploaded) setActiveVersion(uploaded)
+          if (status.status === 'FAILED') showStatus('模型處理失敗：檔案雜湊不符或格式錯誤，請重新上傳。', 'error')
+          if (status.status === 'DONE') showStatus(linked ? `上傳完成，已標記 ${linked} 則回饋在新版處理。` : '上傳完成，版本清單已更新。', 'success')
         }
-      }, 1500)
+      }, 1200)
     } catch (error) {
       setUploading(false)
       setUploadMessage('')
-      showStatus(error.response?.data?.detail || '上傳失敗', 'error')
+      showStatus(errorText(error, '上傳失敗，請稍後再試。'), 'error')
     }
   }
 
@@ -278,7 +326,7 @@ export default function ProjectDetailPage() {
       setSignoffForm({ reason: '', password: '' })
       showStatus('版本已完成簽核並鎖定。', 'success')
     } catch (error) {
-      showStatus(error.response?.data?.detail || '簽核失敗', 'error')
+      showStatus(errorText(error, '簽核失敗，請稍後再試。'), 'error')
     } finally {
       setLocking(false)
     }
@@ -300,14 +348,14 @@ export default function ProjectDetailPage() {
       <div className="project-detail-page">
         {statusBanner && <div className={`status-banner ${statusBanner.type}`}>{statusBanner.message}</div>}
       <div className="project-detail-header">
-        <button onClick={() => navigate('/projects')} style={secondaryButton}>返回</button>
+        <button onClick={() => navigate('/projects')} style={secondaryButton}>← 專案列表</button>
         <div className="project-detail-title">
           <h1 style={{ marginBottom: 4 }}>{project?.name || `專案 #${id}`}</h1>
           <div style={{ color: '#66758f', fontSize: 13, fontWeight: 700 }}>{project?.description || '尚無描述'}</div>
         </div>
         {activeVersion && (
-          <span style={{ fontSize: 12, color: STATUS_COLOR[activeVersion.status], border: `1px solid ${STATUS_COLOR[activeVersion.status]}`, borderRadius: 4, padding: '4px 8px' }}>
-            v{activeVersion.version_number} / {STATUS_LABELS[activeVersion.status] || activeVersion.status}
+          <span style={{ fontSize: 12, fontWeight: 800, color: STATUS_COLOR[displayStatus(activeVersion, versions)], border: `1px solid ${STATUS_COLOR[displayStatus(activeVersion, versions)]}`, borderRadius: 999, padding: '4px 10px', whiteSpace: 'nowrap' }}>
+            目前檢視 v{activeVersion.version_number}・{statusText(activeVersion, versions)}
           </span>
         )}
       </div>
@@ -327,8 +375,8 @@ export default function ProjectDetailPage() {
       {selectedTab === 'Status' && (
         <div style={{ display: 'grid', gap: 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
-            <Stat label="未簽核版本" value={draftVersions.length} tone={draftVersions.length ? '#fbbf24' : '#34d399'} note="草稿版本需完成臨床簽核" />
-            <Stat label="待處理回饋" value={pendingFeedbacks.length} tone={pendingFeedbacks.length ? '#fbbf24' : '#34d399'} note="醫師回饋尚未轉需求" />
+            <Stat label="未簽核版本" value={draftVersions.length} tone={draftVersions.length ? '#fbbf24' : '#34d399'} note="等待醫師確認簽核的版本" />
+            <Stat label="待處理回饋" value={pendingFeedbacks.length} tone={pendingFeedbacks.length ? '#fbbf24' : '#34d399'} note="還沒在新版處理的醫師回饋" />
             <Stat label="缺少報告" value={missingReports.length} tone={missingReports.length ? '#f87171' : '#34d399'} note="材料/檢驗/合規文件" />
             <Stat label="專案檔案" value={workspaceFiles.length} tone="#3b82f6" note="模型、文件與證書集中查看" />
           </div>
@@ -375,21 +423,60 @@ export default function ProjectDetailPage() {
             <div className="project-upload-grid">
               <form onSubmit={uploadVersion} style={panelStyle}>
                 <h2 style={panelTitle}>上傳 3D 模型</h2>
-                <div style={noticeStyle}>模型版本透過 STL 上傳建立；系統會自動計算 hash、體積並送入背景處理。</div>
+                <div style={noticeStyle}>上傳後系統會自動編版本號、驗證檔案完整性（SHA-256）並計算體積，完成後醫師就能審閱。</div>
                 <label style={labelStyle}>材料</label>
                 <select required value={uploadForm.material_id} onChange={(event) => setUploadForm((form) => ({ ...form, material_id: event.target.value }))} style={fieldStyle}>
                   <option value="">選擇材料</option>
                   {materials.map((material) => <option key={material.material_id} value={material.material_id}>{material.name}</option>)}
                 </select>
                 <label style={labelStyle}>父版本</label>
-                <select value={uploadForm.parent_version_id} onChange={(event) => setUploadForm((form) => ({ ...form, parent_version_id: event.target.value }))} style={fieldStyle}>
-                  <option value="">無父版本</option>
-                  {versions.map((version) => <option key={version.version_id} value={version.version_id}>v{version.version_number}</option>)}
+                <select value={uploadForm.parent_version_id} onChange={(event) => setUploadForm((form) => ({ ...form, parent_version_id: event.target.value, addressed: [] }))} style={fieldStyle}>
+                  <option value="">無（第一版）</option>
+                  {versions.map((version) => <option key={version.version_id} value={version.version_id}>v{version.version_number}{version.description ? `：${version.description.slice(0, 18)}` : ''}</option>)}
                 </select>
                 <label style={labelStyle}>版本說明</label>
                 <input value={uploadForm.description} onChange={(event) => setUploadForm((form) => ({ ...form, description: event.target.value }))} style={fieldStyle} placeholder="這次版本改了什麼？" />
+                {uploadForm.parent_version_id && (
+                  <>
+                    <label style={labelStyle}>這一版處理了哪些回饋？</label>
+                    {parentFeedbacks.length === 0 ? (
+                      <div style={{ color: '#66758f', fontSize: 12 }}>父版本沒有醫師回饋。</div>
+                    ) : (
+                      <div style={{ display: 'grid', gap: 6 }}>
+                        {parentFeedbacks.map((feedback) => {
+                          const checked = uploadForm.addressed.includes(feedback.feedback_id)
+                          const done = feedback.status === 'converted'
+                          return (
+                            <label key={feedback.feedback_id} style={{ display: 'grid', gridTemplateColumns: '18px 1fr', gap: 8, alignItems: 'start', padding: '8px 10px', borderRadius: 8, border: `1px solid ${checked ? '#8fb4ff' : '#dbe3ef'}`, background: checked ? '#eef4ff' : '#f8fafc', cursor: done ? 'default' : 'pointer', opacity: done ? 0.6 : 1 }}>
+                              <input
+                                type="checkbox"
+                                disabled={done}
+                                checked={checked}
+                                onChange={() => setUploadForm((form) => ({
+                                  ...form,
+                                  addressed: checked ? form.addressed.filter((value) => value !== feedback.feedback_id) : [...form.addressed, feedback.feedback_id],
+                                }))}
+                                style={{ marginTop: 2 }}
+                              />
+                              <span style={{ fontSize: 12, color: '#172033', lineHeight: 1.45 }}>
+                                {feedback.content}
+                                <span style={{ display: 'block', color: '#66758f', marginTop: 2 }}>{feedback.author_name || '醫師'}{done ? '・已在其他版本處理' : ''}</span>
+                              </span>
+                            </label>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </>
+                )}
                 <label style={labelStyle}>STL 檔案</label>
-                <input type="file" accept=".stl" required onChange={(event) => setUploadForm((form) => ({ ...form, file: event.target.files?.[0] || null }))} style={{ color: '#324156', marginBottom: 16 }} />
+                <label style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', marginBottom: 16, border: '1px dashed #9fc9d4', borderRadius: 8, background: '#f5fcfe', cursor: 'pointer' }}>
+                  <input type="file" accept=".stl" onChange={(event) => setUploadForm((form) => ({ ...form, file: event.target.files?.[0] || null }))} style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }} />
+                  <span style={{ ...smallGhostButton, borderColor: '#008ca7', color: '#007f9c', fontWeight: 800 }}>選擇 STL 檔案</span>
+                  <span style={{ color: uploadForm.file ? '#172033' : '#7b889b', fontSize: 13, overflowWrap: 'anywhere' }}>
+                    {uploadForm.file ? `${uploadForm.file.name}（${(uploadForm.file.size / 1024 / 1024).toFixed(1)} MB）` : '尚未選擇檔案'}
+                  </span>
+                </label>
                 {uploading && (
                   <div style={{ marginBottom: 14 }}>
                     <div style={{ height: 8, background: '#d7e0eb', borderRadius: 999, overflow: 'hidden' }}>
@@ -399,7 +486,7 @@ export default function ProjectDetailPage() {
                   </div>
                 )}
                 <div style={{ color: canUpload ? '#137447' : '#a44b00', fontSize: 12, marginBottom: 10 }}>{uploadDisabledReason}</div>
-                <button disabled={!canUpload} style={{ ...primaryButton, width: '100%', opacity: canUpload ? 1 : 0.55 }}>上傳 STL</button>
+                <button disabled={!canUpload} style={{ ...primaryButton, width: '100%', opacity: canUpload ? 1 : 0.55 }}>{uploading ? '上傳處理中…' : `上傳為 v${latestNumber + 1}`}</button>
               </form>
 
               <div style={panelStyle}>
@@ -408,9 +495,10 @@ export default function ProjectDetailPage() {
                   items={[
                     ['材料已選擇', Boolean(uploadForm.material_id), '模型版本必須綁定合法啟用材料。'],
                     ['父版本已確認', true, uploadForm.parent_version_id ? '將建立版本關聯。' : '第一版或無需繼承時可留空。'],
+                    ['回應的回饋', !uploadForm.parent_version_id || uploadForm.addressed.length > 0, uploadForm.addressed.length ? `已勾選 ${uploadForm.addressed.length} 則，溯源圖會顯示這一版回應了哪些意見。` : '有父版本時，建議勾選這一版處理的醫師回饋。'],
                     ['版本說明已填寫', Boolean(uploadForm.description.trim()), '建議描述幾何或製程變更。'],
                     ['STL 檔案已選擇', Boolean(uploadForm.file), '僅接受 STL，較大檔案會分塊上傳。'],
-                    ['Worker 狀態', !uploading, uploading ? uploadMessage : '待上傳後啟動 hash、合併、體積解析與儲存。'],
+                    ['背景處理', !uploading, uploading ? uploadMessage : '上傳後由背景程式合併分塊、驗證雜湊並計算體積。'],
                   ]}
                 />
               </div>
@@ -442,14 +530,16 @@ export default function ProjectDetailPage() {
           </div>
           <div className="project-viewer-frame">
             <Suspense fallback={<div style={{ display: 'grid', placeItems: 'center', height: '100%', color: '#cbd5e1' }}>正在載入 3D 檢視器...</div>}>
-              <ModelViewer fileUrl={resolveModelUrl(activeVersion?.file_url)} projectId={id} versionId={activeVersion?.version_id} canWriteFeedback={canWriteFeedback} />
+              <ModelViewer fileUrl={resolveModelUrl(activeVersion?.file_url)} projectId={id} versionId={activeVersion?.version_id} canWriteFeedback={canWriteFeedback && !isLocked && !isSuperseded} canModerate={canEditProject} currentUserId={user?.user_id} isLocked={isLocked} isSuperseded={isSuperseded} />
             </Suspense>
           </div>
           <div style={panelStyle}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <h2 style={{ ...panelTitle, marginBottom: 0 }}>回饋</h2>
             </div>
-            {canWriteFeedback && (
+            {isLocked && <SignedOffCard version={activeVersion} />}
+            {isSuperseded && <div style={{ marginBottom: 14, padding: 12, borderRadius: 8, background: '#f1f5f9', border: '1px solid #cbd5e1', color: '#475569', fontSize: 12, lineHeight: 1.6 }}>v{activeVersion.version_number} 已被新版本取代，這裡只保留當時的意見紀錄；新的意見與簽核請到最新版本。</div>}
+            {canWriteFeedback && !isLocked && !isSuperseded && (
               <PendingFeedbackEditor
                 projectId={id}
                 versionId={activeVersion?.version_id}
@@ -459,25 +549,25 @@ export default function ProjectDetailPage() {
                 }}
               />
             )}
-            {canSignOff && activeVersion?.status !== 'locked' && activeVersion?.status !== 'uploading' && (
+            {canSignOff && !isSuperseded && activeVersion?.status !== 'locked' && activeVersion?.status !== 'uploading' && (
               <div style={{ display: 'grid', gap: 8, marginBottom: 14, padding: 10, borderRadius: 8, background: '#f8fafc', border: '1px solid #dbe3ef' }}>
                 <textarea
                   value={signoffForm.reason}
                   onChange={(event) => setSignoffForm((value) => ({ ...value, reason: event.target.value }))}
-                  placeholder="簽核理由"
+                  placeholder="簽核理由（例如：孔位與弧度符合術前規劃）"
                   style={{ ...fieldStyle, minHeight: 68, resize: 'vertical', boxSizing: 'border-box' }}
                 />
                 <input
                   type="password"
                   value={signoffForm.password}
                   onChange={(event) => setSignoffForm((value) => ({ ...value, password: event.target.value }))}
-                  placeholder="確認密碼"
+                  placeholder="再次輸入密碼確認身分"
                   style={fieldStyle}
                 />
-                <button disabled={locking || !signoffForm.reason.trim() || !signoffForm.password} onClick={lockVersion} style={{ ...primaryButton, background: '#22c55e', color: '#052e16', opacity: locking ? 0.6 : 1 }}>{locking ? '簽核中...' : '簽核'}</button>
+                <button disabled={locking || !signoffForm.reason.trim() || !signoffForm.password} onClick={lockVersion} style={{ ...primaryButton, background: '#15803d', opacity: locking || !signoffForm.reason.trim() || !signoffForm.password ? 0.55 : 1 }}>{locking ? '簽核中…' : `簽核並鎖定 v${activeVersion?.version_number}`}</button>
               </div>
             )}
-            <FeedbackPanel key={feedbackNonce} projectId={id} versionId={activeVersion?.version_id} canWrite={canWriteFeedback} currentUserId={user?.user_id} canModerate={canEditProject} />
+            <FeedbackPanel key={`${feedbackNonce}-${activeVersion?.status}`} projectId={id} versionId={activeVersion?.version_id} canWrite={canWriteFeedback && !isLocked && !isSuperseded} currentUserId={user?.user_id} canModerate={canEditProject} isLocked={isLocked} onChanged={refreshWorkspace} />
             <div style={{ marginTop: 16 }}>
               <h3 style={{ ...panelTitle, fontSize: 16 }}>專案留言總覽</h3>
               <WorkspaceCommentList comments={workspaceComments} />
@@ -570,10 +660,12 @@ export default function ProjectDetailPage() {
 function PendingFeedbackEditor({ projectId, versionId, onSaved }) {
   const { pendingPoint, setPendingPoint, addAnnotation } = useViewerStore()
   const [text, setText] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
   if (!pendingPoint) {
     return (
       <div style={{ marginBottom: 14, padding: 12, borderRadius: 8, background: '#f8fafc', border: '1px dashed #cfd9e8', color: '#66758f', fontSize: 12, lineHeight: 1.5 }}>
-        在 3D 模型上點選位置後，這裡會開啟註記編輯器；3D 區域只保留定位 pin。
+        在 3D 模型上點選要標註的位置，這裡就會出現回饋輸入框。
       </div>
     )
   }
@@ -584,14 +676,22 @@ function PendingFeedbackEditor({ projectId, versionId, onSaved }) {
   }
 
   const save = async () => {
-    if (!text.trim() || !versionId) return
-    const { data } = await api.post(`/projects/${projectId}/versions/${versionId}/feedbacks`, {
-      content: text.trim(),
-      coordinates: { x: pendingPoint.x, y: pendingPoint.y, z: pendingPoint.z },
-    })
-    addAnnotation(pendingPoint, data.content, data.feedback_id)
-    setText('')
-    onSaved?.()
+    if (!text.trim() || !versionId || saving) return
+    setSaving(true)
+    setError('')
+    try {
+      const { data } = await api.post(`/projects/${projectId}/versions/${versionId}/feedbacks`, {
+        content: text.trim(),
+        coordinates: { x: pendingPoint.x, y: pendingPoint.y, z: pendingPoint.z },
+      })
+      addAnnotation(pendingPoint, data.content, data.feedback_id, data.author_id)
+      setText('')
+      onSaved?.()
+    } catch (err) {
+      setError(errorText(err, '回饋儲存失敗，請稍後再試。'))
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -613,13 +713,27 @@ function PendingFeedbackEditor({ projectId, versionId, onSaved }) {
         placeholder="輸入回饋內容..."
         style={{ ...fieldStyle, minHeight: 98, resize: 'vertical', boxSizing: 'border-box' }}
       />
+      {error && <div style={{ color: '#b42318', fontSize: 12 }}>{error}</div>}
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
-        <span style={{ color: '#66758f', fontSize: 11 }}>橘色 pin 會停在你點選的模型座標。</span>
+        <span style={{ color: '#66758f', fontSize: 11 }}>橘色標記會停在你點選的位置。</span>
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" onClick={cancel} style={smallGhostButton}>取消</button>
-          <button type="button" onClick={save} disabled={!text.trim()} style={{ ...smallGhostButton, background: text.trim() ? '#2f63e6' : '#d7e0eb', borderColor: text.trim() ? '#2f63e6' : '#d7e0eb', color: text.trim() ? '#fff' : '#5b6b82', fontWeight: 800 }}>儲存</button>
+          <button type="button" onClick={save} disabled={!text.trim() || saving} style={{ ...smallGhostButton, background: text.trim() ? '#2f63e6' : '#d7e0eb', borderColor: text.trim() ? '#2f63e6' : '#d7e0eb', color: text.trim() ? '#fff' : '#5b6b82', fontWeight: 800 }}>{saving ? '儲存中…' : '儲存'}</button>
         </div>
       </div>
+    </div>
+  )
+}
+
+function SignedOffCard({ version }) {
+  const snapshot = version?.signoff_user_snapshot || {}
+  return (
+    <div style={{ marginBottom: 14, padding: 12, borderRadius: 8, background: '#ecfdf3', border: '1px solid #9ee2bd', color: '#14532d', fontSize: 12, lineHeight: 1.6 }}>
+      <strong style={{ display: 'block', fontSize: 13, marginBottom: 4 }}>v{version.version_number} 已簽核鎖定</strong>
+      <div>簽核人：{snapshot.name || `使用者 #${version.signed_off_by}`}{snapshot.role ? `（${ROLE_LABELS[snapshot.role] || snapshot.role}）` : ''}</div>
+      <div>時間：{formatDate(version.signed_off_at)}</div>
+      {version.signoff_reason && <div>理由：{version.signoff_reason}</div>}
+      <div style={{ color: '#3f6b52', marginTop: 4 }}>鎖定後不能再新增標註或修改回饋；如需修改請上傳新版本。</div>
     </div>
   )
 }
@@ -670,16 +784,16 @@ function VersionList({ versions, activeVersion, setActiveVersion }) {
             borderRadius: 8,
             cursor: 'pointer',
             color: '#172033',
-            background: activeVersion?.version_id === version.version_id ? '#e8efff' : '#f8fafc',
-            border: `1px solid ${activeVersion?.version_id === version.version_id ? '#8fb4ff' : '#dbe3ef'}`,
+            background: activeVersion?.version_id === version.version_id ? '#e6fbff' : '#f8fafc',
+            border: `1px solid ${activeVersion?.version_id === version.version_id ? '#5cc6dc' : '#dbe3ef'}`,
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
             <strong>v{version.version_number}</strong>
-            <span style={{ color: STATUS_COLOR[version.status] }}>{STATUS_LABELS[version.status] || version.status}</span>
+            <span style={{ color: STATUS_COLOR[displayStatus(version, versions)], fontSize: 12, fontWeight: 800 }}>{statusText(version, versions)}</span>
           </div>
           <div style={{ color: '#66758f', fontSize: 12, marginTop: 4 }}>{version.description || '尚無描述'}</div>
-          <div style={{ color: '#7b889b', fontSize: 11, marginTop: 4 }}>{version.hash_value.slice(0, 10)}...</div>
+          <div style={{ color: '#7b889b', fontSize: 11, marginTop: 4 }}>{formatDate(version.timestamp)}・SHA-256 {String(version.hash_value || '').slice(0, 8)}</div>
         </button>
       ))}
     </div>
@@ -698,10 +812,10 @@ function WorkspaceFileList({ files }) {
               {file.version_number ? <span style={{ color: '#66758f', fontSize: 12, marginLeft: 8 }}>v{file.version_number}</span> : null}
             </div>
             <div style={{ color: '#66758f', fontSize: 12, marginTop: 4 }}>
-              {file.file_type} · {file.status} · {formatDate(file.created_at)}
+              {file.file_type === 'model' ? 'STL 模型' : file.file_type} · {itemStatusLabel(file.status)} · {formatDate(file.created_at)}
             </div>
           </div>
-          <span className={`ops-status ${file.status === 'signed_off' ? 'success' : file.status === 'uploading' ? 'warning' : 'info'}`}>{file.source}</span>
+          <span className={`ops-status ${file.status === 'locked' || file.status === 'signed_off' ? 'success' : file.status === 'uploading' ? 'warning' : 'info'}`}>{sourceLabel(file.source)}</span>
         </div>
       ))}
     </div>
@@ -715,8 +829,8 @@ function WorkspaceCommentList({ comments }) {
       {comments.map((comment) => (
         <div key={comment.item_id} style={{ border: '1px solid #dbe3ef', borderRadius: 8, padding: 12, background: '#f8fafc' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
-            <strong style={{ color: '#172033', fontSize: 13 }}>{comment.file_id || '專案留言'}</strong>
-            <span className={`ops-status ${comment.status === 'resolved' ? 'success' : 'warning'}`}>{comment.status}</span>
+            <strong style={{ color: '#172033', fontSize: 13 }}>{sourceLabel(comment.source)}</strong>
+            <span className={`ops-status ${comment.status === 'resolved' || comment.status === 'converted' ? 'success' : 'warning'}`}>{itemStatusLabel(comment.status)}</span>
           </div>
           <div style={{ color: '#324156', fontSize: 13, marginTop: 8, lineHeight: 1.5 }}>{comment.body}</div>
           <div style={{ color: '#66758f', fontSize: 11, marginTop: 7 }}>{formatDate(comment.created_at || comment.resolved_at)}</div>
@@ -735,7 +849,7 @@ function TimelineList({ events }) {
           <div style={{ color: '#66758f', fontSize: 12, fontWeight: 800 }}>{formatDate(event.created_at)}</div>
           <div style={{ minWidth: 0 }}>
             <div style={{ color: '#172033', fontWeight: 900 }}>{event.summary}</div>
-            <div style={{ color: '#66758f', fontSize: 12, marginTop: 4 }}>{event.event_type}</div>
+            <div style={{ color: '#66758f', fontSize: 12, marginTop: 4 }}>{eventLabel(event.event_type)}</div>
           </div>
         </div>
       ))}
@@ -796,8 +910,8 @@ const advancedIntroStyle = { display: 'grid', gap: 5, background: '#eef4ff', bor
 const labelStyle = { display: 'block', color: '#66758f', fontSize: 12, marginBottom: 6, marginTop: 12, fontWeight: 800 }
 const fieldStyle = { width: '100%', padding: '9px 10px', borderRadius: 6, border: '1px solid #d2dbe8', background: '#f8fafc', color: '#172033' }
 const noticeStyle = { border: '1px solid #c9dafc', borderRadius: 8, padding: 10, background: '#edf4ff', color: '#2856c8', fontSize: 12, lineHeight: 1.5, marginBottom: 12 }
-const primaryButton = { padding: '8px 14px', borderRadius: 6, border: 'none', background: '#2f63e6', color: '#fff', cursor: 'pointer', fontWeight: 800 }
-const secondaryButton = { padding: '8px 14px', borderRadius: 6, border: 'none', background: '#5b6b82', color: '#fff', cursor: 'pointer', fontWeight: 800 }
+const primaryButton = { padding: '8px 14px', borderRadius: 6, border: 'none', background: '#008ca7', color: '#fff', cursor: 'pointer', fontWeight: 800 }
+const secondaryButton = { padding: '8px 14px', borderRadius: 6, border: '1px solid #d2dbe8', background: '#fff', color: '#334155', cursor: 'pointer', fontWeight: 800 }
 const tabButton = { padding: '8px 12px', borderRadius: 6, border: '1px solid transparent', background: '#f4f6fa', color: '#324156', cursor: 'pointer', fontWeight: 800 }
-const activeTabButton = { ...tabButton, background: '#5d70e6', color: '#fff', border: '1px solid #5d70e6' }
+const activeTabButton = { ...tabButton, background: '#008ca7', color: '#fff', border: '1px solid #008ca7' }
 const smallGhostButton = { border: '1px solid #d2dbe8', background: '#fff', color: '#324156', borderRadius: 6, padding: '6px 10px', cursor: 'pointer', fontSize: 12 }

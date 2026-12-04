@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../api/client'
 import useAuthStore from '../store/authStore'
+import { formatRelative, serverTime, ROLE_LABELS } from '../utils/format'
 
 const PROJECT_STATUS_LABELS = { active: '追蹤中', archived: '已封存' }
-const VERSION_STATUS_LABELS = { draft: '待簽核', locked: '已完成', uploading: '上傳中' }
+const VERSION_STATUS_LABELS = { draft: '待簽核', locked: '已簽核', uploading: '處理中' }
 
 function formatStatus(status, labels = VERSION_STATUS_LABELS) {
   if (!status) return '無版本'
@@ -57,7 +58,7 @@ export default function ProjectsPage() {
     const sortedVersions = [...versions].sort((a, b) => {
       const versionDelta = Number(a.version_number || 0) - Number(b.version_number || 0)
       if (versionDelta !== 0) return versionDelta
-      return new Date(a.timestamp || 0) - new Date(b.timestamp || 0)
+      return serverTime(a.timestamp) - serverTime(b.timestamp)
     })
     const latest = sortedVersions[sortedVersions.length - 1]
     return { project, versions, latest }
@@ -114,6 +115,7 @@ export default function ProjectsPage() {
           <span>睿程生醫 醫材追溯系統</span>
         </div>
         <nav className="ops-nav">
+          {user?.name && <span className="ops-user-chip">{user.name}・{ROLE_LABELS[user.role] || user.role}</span>}
           {user?.role === 'admin' && <button onClick={() => navigate('/settings')}>系統設定</button>}
           <button onClick={logout}>登出</button>
         </nav>
@@ -123,7 +125,7 @@ export default function ProjectsPage() {
         <section className="ops-title-row">
           <div>
             <h1>專案管理</h1>
-            <p>以專案為核心整理醫材檔案、留言、成員與時間線。</p>
+            <p>每個專案集中管理 3D 模型版本、醫師回饋與簽核紀錄。</p>
           </div>
         </section>
 
@@ -131,17 +133,17 @@ export default function ProjectsPage() {
           <MetricCard label="總專案數" value={dashboard.projectCount} tone="purple" />
           <MetricCard label="待簽核" value={dashboard.pendingCount} tone="amber" />
           <MetricCard label="追蹤中" value={dashboard.activeCount} tone="blue" />
-          <MetricCard label="已完成" value={dashboard.lockedCount} tone="green" />
+          <MetricCard label="已簽核" value={dashboard.lockedCount} tone="green" />
         </section>
 
         <section className="ops-panel">
-          <form className="ops-create-row" onSubmit={createProject}>
+          {user?.role !== 'vendor' && <form className="ops-create-row" onSubmit={createProject}>
             <input value={name} onChange={(event) => setName(event.target.value)} placeholder="新專案名稱" required />
             <input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="描述或合規情境" />
             <input value={productName} onChange={(event) => setProductName(event.target.value)} placeholder="器材或產品名稱" />
             <input value={materialName} onChange={(event) => setMaterialName(event.target.value)} placeholder="主要材料" />
             <button type="submit" className="ops-primary">新增專案</button>
-          </form>
+          </form>}
 
           <div className="ops-filter-row">
             <div className="ops-search">
@@ -156,8 +158,8 @@ export default function ProjectsPage() {
             <select value={versionFilter} onChange={(event) => setVersionFilter(event.target.value)}>
               <option value="all">所有版本狀態</option>
               <option value="draft">待簽核</option>
-              <option value="uploading">上傳中</option>
-              <option value="locked">已完成</option>
+              <option value="uploading">處理中</option>
+              <option value="locked">已簽核</option>
             </select>
             <button type="button" className="ops-secondary" onClick={clearFilters}>清除篩選</button>
           </div>
@@ -205,7 +207,7 @@ export default function ProjectsPage() {
                       <td>{latest ? `v${latest.version_number}` : '無'}</td>
                       <td><StatusPill tone={statusTone(latest?.status)}>{formatStatus(latest?.status)}</StatusPill></td>
                       <td>{versions.length}</td>
-                      <td>{latest?.timestamp ? new Date(latest.timestamp).toLocaleDateString() : '未記錄'}</td>
+                      <td>{latest?.timestamp ? formatRelative(latest.timestamp) : '未記錄'}</td>
                       <td>
                         <button className="ops-row-action" onClick={() => navigate(`/projects/${project.project_id}`)}>查看詳情</button>
                       </td>

@@ -216,3 +216,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# MS3 整合版建置產物
+backend/frontend_dist
+frontend/node_modules/

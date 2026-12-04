@@ -24,5 +24,7 @@ class FeedbackOut(BaseModel):
     content: str
     coordinates: Optional[dict]
     status: str
+    author_name: Optional[str] = None
+    author_role: Optional[str] = None
 
     model_config = {"from_attributes": True}
