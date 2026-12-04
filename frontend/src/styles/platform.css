@@ -1,0 +1,198 @@
+/* 協作平台（登入、專案、審閱、溯源）共用樣式：MS3 後介面整理 */
+
+.login-stack {
+  width: min(880px, 100%);
+  display: grid;
+  grid-template-columns: minmax(300px, 400px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.login-stack .login-panel {
+  width: 100%;
+}
+
+.login-demo {
+  display: grid;
+  gap: 12px;
+  padding: 22px;
+  border: 1px dashed #b9d7df;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.login-demo-title strong {
+  display: block;
+  font-size: 15px;
+}
+
+.login-demo-title span {
+  display: block;
+  margin-top: 3px;
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.login-demo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.login-demo-grid button {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  padding: 12px;
+  border: 1px solid #dde3ec;
+  border-radius: 8px;
+  background: #fff;
+  color: #0f172a;
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.login-demo-grid button:hover {
+  border-color: rgba(0, 153, 184, 0.6);
+  box-shadow: 0 0 0 3px rgba(0, 153, 184, 0.1);
+}
+
+.login-demo-grid button span {
+  color: #6b7280;
+  font-size: 11px;
+}
+
+.login-demo-grid button .login-demo-role {
+  justify-self: start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #e6fbff;
+  color: #007f9c;
+  font-weight: 800;
+}
+
+.ops-user-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+/* 溯源圖 */
+.trace-page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #f3f6fa;
+  color: #172033;
+}
+
+.trace-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 24px;
+  border-bottom: 1px solid #dbe3ef;
+  background: #fff;
+}
+
+.trace-header h2 {
+  font-size: 20px;
+}
+
+.trace-select {
+  margin-left: auto;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid #d2dbe8;
+  background: #f8fafc;
+  color: #172033;
+}
+
+.trace-layout {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  min-height: 0;
+}
+
+.trace-aside {
+  border-left: 1px solid #dbe3ef;
+  background: #fff;
+  padding: 18px;
+  overflow: auto;
+}
+
+@media (max-width: 860px) {
+  .login-stack {
+    grid-template-columns: 1fr;
+  }
+
+  .trace-page {
+    height: auto;
+    min-height: 100vh;
+  }
+
+  .trace-header {
+    flex-wrap: wrap;
+    padding: 12px 14px;
+  }
+
+  .trace-select {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .trace-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .trace-layout > :first-child {
+    height: 62vh;
+  }
+
+  .trace-aside {
+    border-left: none;
+    border-top: 1px solid #dbe3ef;
+  }
+
+  .trace-layout .react-flow__minimap {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .login-demo-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ops-user-chip {
+    display: none;
+  }
+}
+
+.login-brand .ops-brand-mark {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  background: #008ca7;
+  color: #fff;
+  font-size: 18px;
+}
+
+.login-panel h1 {
+  color: #0f172a;
+}
+
+/* 手機：統計卡改兩欄，避免四張卡就佔滿整個螢幕 */
+@media (max-width: 720px) {
+  .ops-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}

@@ -39,8 +39,8 @@ def _get_version_or_404(version_id: int, project_id: int, db: Session) -> ModelV
 def init_upload(
     project_id: int,
     material_id: int = Form(...),
-    total_chunks: int = Form(...),
-    hash_value: str = Form(...),
+    total_chunks: int = Form(..., ge=1, le=10000),
+    hash_value: str = Form(..., min_length=64, max_length=64, pattern="^[a-f0-9]{64}$"),
     description: Optional[str] = Form(None),
     parent_version_id: Optional[int] = Form(None),
     db: Session = Depends(get_db),
@@ -105,7 +105,7 @@ def init_upload(
 def upload_chunk(
     project_id: int,
     version_id: int,
-    chunk_index: int = Form(...),
+    chunk_index: int = Form(..., ge=0),
     chunk_md5: Optional[str] = Form(None),
     chunk: UploadFile = File(...),
     db: Session = Depends(get_db),
@@ -114,6 +114,9 @@ def upload_chunk(
     version = _get_version_or_404(version_id, project_id, db)
     if version.status != VersionStatus.uploading:
         raise HTTPException(status_code=400, detail="Version is not in uploading state")
+
+    if chunk_index >= (version.total_chunks or 0):
+        raise HTTPException(status_code=400, detail="Chunk index out of range")
 
     data = chunk.file.read()
     if chunk_md5:
@@ -139,13 +142,12 @@ def complete_upload(
 
     # Verify all chunks are present in MinIO
     expected = version.total_chunks or 0
-    present = sum(
-        1 for _ in minio_client.list_objects(BUCKET, prefix=f"tmp/{version_id}/")
-    )
-    if present != expected:
+    names = {obj.object_name for obj in minio_client.list_objects(BUCKET, prefix=f"tmp/{version_id}/")}
+    expected_names = {f"tmp/{version_id}/{index:05d}" for index in range(expected)}
+    if names != expected_names:
         raise HTTPException(
             status_code=400,
-            detail=f"Chunk count mismatch: expected {expected}, found {present}",
+            detail=f"Chunk count mismatch: expected {expected}, found {len(names)}",
         )
 
     job_id = enqueue_process_upload(version_id)
@@ -163,6 +165,8 @@ def upload_status(
     version = _get_version_or_404(version_id, project_id, db)
     try:
         job = Job.fetch(job_id, connection=redis_client)
+        if job.func_name != "worker.process_upload" or tuple(job.args) != (version_id,):
+            raise HTTPException(status_code=404, detail="Upload job not found")
         rq_status = job.get_status(refresh=True)
     except Exception:
         raise HTTPException(status_code=404, detail="Upload job not found")

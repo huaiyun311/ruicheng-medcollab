@@ -63,6 +63,9 @@ def list_projects(db: Session = Depends(get_db), current_user: User = Depends(ge
 
 @router.post("/", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
 def create_project(body: ProjectCreate, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    # 廠商是被邀請進專案的唯讀角色，不能自己開專案。
+    if current_user.role == UserRole.vendor:
+        raise HTTPException(status_code=403, detail="Vendors cannot create projects")
     if body.product_id is not None:
         product = db.query(Product).filter(
             Product.product_id == body.product_id,

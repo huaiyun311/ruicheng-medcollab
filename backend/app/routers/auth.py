@@ -17,10 +17,11 @@ pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 redis_client = redis_lib.from_url(settings.REDIS_URL, decode_responses=True)
 
 
-def _create_token(user_id: int, role: str, expire_hours: int, token_type: str = "access") -> str:
+def _create_token(user_id: int, role: str, expire_hours: int, token_type: str = "access", name: str | None = None) -> str:
     payload = {
         "user_id": user_id,
         "role": role,
+        "name": name,
         "type": token_type,
         "jti": str(uuid4()),
         "exp": datetime.utcnow() + timedelta(hours=expire_hours),
@@ -34,8 +35,8 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
     if not user or not pwd_context.verify(body.password, user.hashed_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password")
 
-    access_token = _create_token(user.user_id, user.role.value, settings.JWT_EXPIRE_HOURS, "access")
-    refresh_token = _create_token(user.user_id, user.role.value, expire_hours=7 * 24, token_type="refresh")
+    access_token = _create_token(user.user_id, user.role.value, settings.JWT_EXPIRE_HOURS, "access", name=user.name)
+    refresh_token = _create_token(user.user_id, user.role.value, expire_hours=7 * 24, token_type="refresh", name=user.name)
     return TokenResponse(access_token=access_token, refresh_token=refresh_token)
 
 
@@ -62,6 +63,6 @@ def refresh(body: RefreshRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token")
 
     redis_client.setex(f"blacklist:{body.refresh_token}", 7 * 24 * 3600, "1")
-    access_token = _create_token(user.user_id, user.role.value, settings.JWT_EXPIRE_HOURS, "access")
-    refresh_token = _create_token(user.user_id, user.role.value, expire_hours=7 * 24, token_type="refresh")
+    access_token = _create_token(user.user_id, user.role.value, settings.JWT_EXPIRE_HOURS, "access", name=user.name)
+    refresh_token = _create_token(user.user_id, user.role.value, expire_hours=7 * 24, token_type="refresh", name=user.name)
     return TokenResponse(access_token=access_token, refresh_token=refresh_token)

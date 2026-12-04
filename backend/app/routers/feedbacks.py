@@ -5,8 +5,8 @@ from typing import List
 
 from app.database import get_db
 from app.dependencies.rbac import require_project_access
-from app.models.feedback import Feedback
-from app.models.model_version import ModelVersion
+from app.models.feedback import Feedback, FeedbackStatus
+from app.models.model_version import ModelVersion, VersionStatus
 from app.models.reference_edge import ReferenceEdge, TargetType
 from app.models.user import User, UserRole
 from app.models.user_project_mapping import AccessLevel, UserProjectMapping
@@ -35,6 +35,15 @@ def _can_mutate_feedback(current_user: User, feedback: Feedback, project_id: int
         UserProjectMapping.user_id == current_user.user_id,
     ).first()
     return mapping is not None and mapping.access_level in (AccessLevel.edit, AccessLevel.admin)
+
+
+def _ensure_feedback_editable(version: ModelVersion, feedback: Feedback) -> None:
+    # 簽核鎖定後的版本是正式紀錄，回饋不可再修改或刪除（MS3 TC18）。
+    if version.status == VersionStatus.locked:
+        raise HTTPException(status_code=409, detail="Feedback on a locked version cannot be changed")
+    # 已經被新版本回應的回饋是追溯紀錄的一部分，也不可再改。
+    if feedback.status == FeedbackStatus.converted:
+        raise HTTPException(status_code=409, detail="Addressed feedback cannot be changed")
 
 
 def _get_feedback_or_404(feedback_id: int, version_id: int, db: Session) -> Feedback:
@@ -70,6 +79,8 @@ def create_feedback(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_project_access(AccessLevel.read_only)),
 ):
+    if current_user.role not in (UserRole.doctor, UserRole.admin):
+        raise HTTPException(status_code=403, detail="Only doctors or system admins can create model feedback")
     _get_version_or_404(version_id, project_id, db)
     feedback = Feedback(
         target_version_id=version_id,
@@ -103,10 +114,11 @@ def update_feedback(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_project_access(AccessLevel.read_only)),
 ):
-    _get_version_or_404(version_id, project_id, db)
+    version = _get_version_or_404(version_id, project_id, db)
     feedback = _get_feedback_or_404(feedback_id, version_id, db)
     if not _can_mutate_feedback(current_user, feedback, project_id, db):
         raise HTTPException(status_code=403, detail="Cannot edit this feedback")
+    _ensure_feedback_editable(version, feedback)
     feedback.content = body.content
     db.commit()
     db.refresh(feedback)
@@ -121,10 +133,11 @@ def delete_feedback(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_project_access(AccessLevel.read_only)),
 ):
-    _get_version_or_404(version_id, project_id, db)
+    version = _get_version_or_404(version_id, project_id, db)
     feedback = _get_feedback_or_404(feedback_id, version_id, db)
     if not _can_mutate_feedback(current_user, feedback, project_id, db):
         raise HTTPException(status_code=403, detail="Cannot delete this feedback")
+    _ensure_feedback_editable(version, feedback)
     feedback.is_deleted = True
     feedback.deleted_at = datetime.utcnow()
     db.query(ReferenceEdge).filter(
