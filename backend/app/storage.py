@@ -40,4 +40,10 @@ def signed_object_url(file_url: str, minutes: int = 15) -> Tuple[str, Optional[i
     if not object_name:
         return file_url, None, "external"
     expires = timedelta(minutes=minutes)
-    return minio_client.presigned_get_object(BUCKET, object_name, expires=expires), int(expires.total_seconds()), "signed"
+    # The browser uses the public endpoint rather than Docker's internal DNS.
+    # A fixed region prevents the signing client from querying a host-loopback URL.
+    public = urlparse(settings.PUBLIC_FILE_BASE_URL)
+    signer = Minio(public.netloc, access_key=settings.MINIO_ACCESS_KEY,
+                   secret_key=settings.MINIO_SECRET_KEY,
+                   secure=public.scheme == "https", region="us-east-1")
+    return signer.presigned_get_object(BUCKET, object_name, expires=expires), int(expires.total_seconds()), "signed"
