@@ -1,0 +1,90 @@
+name: ruicheng-ms3
+services:
+  db:
+    image: public.ecr.aws/docker/library/mysql@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
+    environment:
+      MYSQL_ROOT_PASSWORD: ms3-isolated-root
+      MYSQL_DATABASE: ms3_integrated
+      MYSQL_USER: ms3_test
+      MYSQL_PASSWORD: ms3-isolated-test
+    volumes:
+      - ms3-db:/var/lib/mysql
+    healthcheck:
+      test: [CMD, mysql, --protocol=TCP, -h, '127.0.0.1', -ums3_test, -pms3-isolated-test, -e, 'SELECT 1', ms3_integrated]
+      interval: 3s
+      timeout: 3s
+      retries: 50
+  redis:
+    image: public.ecr.aws/docker/library/redis@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    command: [redis-server, --appendonly, 'yes']
+    volumes:
+      - ms3-redis:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+  minio:
+    image: ruicheng-ms3-minio:2025-04-22
+    build:
+      context: .
+      dockerfile: docker/minio.Dockerfile
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: ms3testuser
+      MINIO_ROOT_PASSWORD: ms3-isolated-minio
+    volumes:
+      - ms3-objects:/data
+    ports:
+      - 127.0.0.1:19010:9000
+    healthcheck:
+      test: [CMD, python, -c, 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:9000/minio/health/ready", timeout=2)']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+  backend:
+    image: ruicheng-ms3-app:local
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    environment: &app-env
+      MYSQL_ROOT_PASSWORD: ms3-isolated-root
+      MYSQL_DATABASE: ms3_integrated
+      MYSQL_USER: ms3_test
+      MYSQL_PASSWORD: ms3-isolated-test
+      MYSQL_HOST: db
+      MYSQL_PORT: 3306
+      MINIO_ACCESS_KEY: ms3testuser
+      MINIO_SECRET_KEY: ms3-isolated-minio
+      MINIO_ENDPOINT: minio:9000
+      MINIO_SECURE: 'false'
+      PUBLIC_FILE_BASE_URL: http://127.0.0.1:19010
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET_KEY: ms3-isolated-local-validation-key
+      JWT_ALGORITHM: HS256
+    command: [sh, -c, 'alembic upgrade head && python seed_ms3.py && uvicorn delivery_app:app --host 0.0.0.0 --port 8000']
+    ports:
+      - 127.0.0.1:18080:8000
+    healthcheck:
+      test: [CMD, python, -c, 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=2)']
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+  worker:
+    image: ruicheng-ms3-app:local
+    environment: *app-env
+    command: [rq, worker, --url, 'redis://redis:6379/0', default]
+    depends_on:
+      backend:
+        condition: service_healthy
+volumes:
+  ms3-db:
+  ms3-objects:
+  ms3-redis:

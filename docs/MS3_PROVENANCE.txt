@@ -1,0 +1,28 @@
+MS3 integrated local delivery 2026-11-29
+
+Backend base: https://github.com/huaiyun311/ruicheng-medcollab
+Commit: 33befeb00a6447b346aaedcb2873d516a02ac3f0
+Frontend source: https://github.com/lalyuns/sleek-medtech
+Commit: 8122ef1db147fd31547c201ae1cb4cef371be938
+
+Local additions: feedback role guard; public-endpoint signed URLs; upload
+input/index validation; chunk-set completeness; job-version binding;
+single-origin static serving; synthetic identity seed; Docker images and
+readiness checks; integration and regression runners. Frontend package lock
+was repaired before a clean npm ci and build. No remote repository was changed.
+These additions require team review and attribution; they do not establish
+an individual student's historical contribution.
+
+MinIO is built from the official historical source release
+RELEASE.2025-04-22T22-12-26Z (commit 0d7408fc9969caf07de6a8c3a84f9fbb10a6739e).
+Archive SHA-256: 1a63209927b9d1fb239b2a776b7b01d1902eff19379a108f4bc7005edcc0968c
+Source: https://github.com/minio/minio/tree/0d7408fc9969caf07de6a8c3a84f9fbb10a6739e
+License: GNU AGPLv3, see https://github.com/minio/minio/blob/0d7408fc9969caf07de6a8c3a84f9fbb10a6739e/LICENSE
+Official community binaries are no longer served. This historical release
+is used only for isolated course validation; production maintenance remains
+a separate decision.
+
+All seeded identities, passwords, STL geometry and records are synthetic
+test data. No patient models, enterprise private files or real credentials
+are included. STL versions are created through the real upload endpoints;
+seed_ms3.py creates no model versions.
