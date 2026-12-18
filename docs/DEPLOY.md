@@ -9,8 +9,7 @@
 | MySQL | Railway 的 MySQL 範本 | — | — |
 | Redis | Railway 的 Redis 範本 | — | — |
 | minio | 這個 GitHub 程式庫 | `deploy/railway/minio.json` | 掛一個 Volume 在 `/data` |
-| backend | 這個 GitHub 程式庫 | `deploy/railway/backend.json` | Networking › Generate Domain，連接埠 8080（或 Railway 給的 PORT） |
-| worker | 這個 GitHub 程式庫 | `deploy/railway/worker.json` | 不需要網址 |
+| backend | 這個 GitHub 程式庫 | `deploy/railway/backend.json` | Networking › Generate Domain；同一個容器裡也執行背景 worker，省下一個服務 |
 
 ## 環境變數
 
@@ -21,7 +20,7 @@ MINIO_ROOT_USER=<自訂帳號>
 MINIO_ROOT_PASSWORD=<自訂 16 字元以上密碼>
 ```
 
-**backend 與 worker**（兩者相同；`${{...}}` 是 Railway 的變數參照）
+**backend**（`${{...}}` 是 Railway 的變數參照）
 
 ```
 MYSQL_HOST=${{MySQL.MYSQLHOST}}
@@ -54,4 +53,6 @@ DEMO_API=http://127.0.0.1:${PORT:-8080}/api/v1 python seed_demo.py
 
 ## 費用
 
-Railway 新帳號有試用額度；之後 Hobby 方案每月 US$5（含 US$5 用量）。這五個服務在示範的使用量下，大致落在這個範圍內，實際以 Railway 帳單為準。
+使用 Railway 新帳號的免費試用：一次性 US$5 額度、30 天，不需要綁信用卡（沒有綁卡就不會被扣款）。
+試用結束或額度用完後服務會停止；要繼續使用需改用免費方案（閒置休眠、每個專案最多 3 個服務）或付費方案。
+四個服務（MySQL、Redis、minio、backend）在示範用量下，試用額度約可使用三週左右，實際以 Railway 的用量頁面為準。
