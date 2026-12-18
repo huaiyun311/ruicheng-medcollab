@@ -28,7 +28,8 @@ from app.models.user import UserRole
 BASE = os.environ.get('DEMO_API', 'http://127.0.0.1:8000/api/v1')
 MODELS = Path(__file__).resolve().parent / 'demo' / 'models'
 ANCHORS = json.loads((MODELS / 'anchors.json').read_text(encoding='utf-8'))
-PASSWORD = 'Demo-2026!'
+# 公開部署時請用環境變數 DEMO_PASSWORD 換掉預設密碼
+PASSWORD = os.environ.get('DEMO_PASSWORD', 'Demo-2026!')
 NOW = datetime.utcnow()
 
 USERS = {

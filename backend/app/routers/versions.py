@@ -17,7 +17,7 @@ from app.models.reference_edge import ReferenceEdge, TargetType
 from app.models.report import Report
 from app.models.user import User, UserRole
 from app.models.user_project_mapping import AccessLevel
-from app.storage import signed_object_url
+from app.storage import object_name_from_public_url, proxy_object_url, signed_object_url
 from app.schemas.cost import BOMOut, BOMProductContext, BOMVersionContext, CostOut
 from app.schemas.reference_edge import ReferenceEdgeCreate, ReferenceEdgeOut, TraceabilityOut, TraceEdge, TraceNode
 from app.schemas.version import VersionLockRequest, VersionOut
@@ -118,7 +118,11 @@ def get_version_file_url(
     if not version.file_url:
         raise HTTPException(status_code=404, detail="Version file is not ready")
     signed, expires_in, mode = signed_object_url(version.file_url)
-    return {"file_url": signed, "expires_in": expires_in, "mode": mode}
+    result = {"file_url": signed, "expires_in": expires_in, "mode": mode}
+    object_name = object_name_from_public_url(version.file_url)
+    if object_name and not version.file_url.startswith("/demo/"):
+        result["proxy_url"] = proxy_object_url(object_name)
+    return result
 
 
 @router.post("/{project_id}/versions/{version_id}/references", response_model=ReferenceEdgeOut, status_code=status.HTTP_201_CREATED)

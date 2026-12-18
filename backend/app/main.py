@@ -5,6 +5,7 @@ from app.routers import (
     auth,
     costs,
     feedbacks,
+    files,
     join_us_applications,
     materials,
     products,
@@ -31,6 +32,7 @@ app.include_router(versions.router)
 app.include_router(costs.router)
 app.include_router(audit.router)
 app.include_router(upload.router)
+app.include_router(files.router)
 app.include_router(reports.router)
 app.include_router(users.router)
 app.include_router(products.router)

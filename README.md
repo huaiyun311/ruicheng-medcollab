@@ -134,7 +134,7 @@ docker compose -f docker-compose.ms3.yml down -v   # 刪除容器與所有資料
 
 ## 8. 自動測試
 
-服務啟動後執行（共 24 項）：
+服務啟動後執行（共 25 項）：
 
 ```powershell
 ./test-ms3.ps1      # Windows，結果另存為 final-results.xml
@@ -145,11 +145,11 @@ docker compose -f docker-compose.ms3.yml exec -T backend python -m pytest \
   delivery_tests/test_upload_chain.py delivery_tests/regression.py tests/test_feedback_review.py -v
 ```
 
-預期結果 `24 passed`：
+預期結果 `25 passed`：
 
 | 檔案 | 內容 |
 |---|---|
-| `tests/test_upload_chain.py`（9 項） | 實際經過 MySQL、MinIO、Redis／RQ 的上傳鏈：完整上傳與下載、缺塊續傳、分塊損毀、整檔雜湊錯誤、上傳到簽核與追溯、角色與專案隔離、參數邊界、工作綁定版本、網格封閉標示 |
+| `tests/test_upload_chain.py`（10 項） | 實際經過 MySQL、MinIO、Redis／RQ 的上傳鏈：完整上傳與下載、缺塊續傳、分塊損毀、整檔雜湊錯誤、上傳到簽核與追溯、角色與專案隔離、參數邊界、工作綁定版本、網格封閉標示、雲端用同網址檔案連結 |
 | `tests/regression.py`（13 項） | 權限、簽核密碼、重複簽核、廠商不可新增意見、鎖定後不可修改／刪除／新增意見與關聯、關聯規則、API 時間帶 UTC |
 | `backend/tests/test_feedback_review.py`（2 項） | 定點意見保存在所選版本、意見需要完整 XYZ 座標 |
 
@@ -250,6 +250,7 @@ MinIO 官方已不再提供社群版映像，所以 `docker/minio.Dockerfile` �
 ## 15. 相關文件
 
 - [docs/DEMO.md](docs/DEMO.md)：現場 Demo 腳本
+- [docs/DEPLOY.md](docs/DEPLOY.md)：部署到 Railway 公開網址
 - [docs/MS3.md](docs/MS3.md)：整合環境與測試說明
 - [docs/MS3_PROVENANCE.txt](docs/MS3_PROVENANCE.txt)：程式來源與修改紀錄
 - 期末書面報告與簡報：另行繳交至 NTU COOL

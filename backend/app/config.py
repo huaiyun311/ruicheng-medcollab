@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     MINIO_ENDPOINT: str = "localhost:9000"
     MINIO_SECURE: bool = False
     PUBLIC_FILE_BASE_URL: str = "http://localhost:9000"
+    # direct：瀏覽器用 MinIO 簽名網址直接下載（本機 Docker）
+    # proxy：由網站本身轉送檔案，只需公開一個網址（雲端部署）
+    FILE_DELIVERY: str = "direct"
 
     REDIS_URL: str = "redis://localhost:6379/0"
 

@@ -210,3 +210,17 @@ def test_TC21_mesh_closed_flag(flow, record_property):
         results[name] = c.get(f'/api/v1/projects/{pid}/versions/{vid}', headers=h['admin']).json()['mesh_closed']
     record_property('actual', str(results))
     assert results == {'closed': True, 'open': False}
+
+
+def test_TC26_same_origin_file_link(flow, record_property):
+    """TC26：雲端部署用的同網址檔案連結，內容與原檔相同；簽章被竄改時拒絕（403）。"""
+    vid = init(flow); upload_all(flow, vid); complete(flow, vid)
+    c, h, pid, _ = flow
+    link = c.get(f'/api/v1/projects/{pid}/versions/{vid}/file-url', headers=h['admin']).json()['proxy_url']
+    assert link.startswith('/api/v1/files?')
+    ok = c.get(link)
+    tampered = c.get(link[:-4] + ('0000' if not link.endswith('0000') else '1111'))
+    record_property('actual', f'ok={ok.status_code}; tampered={tampered.status_code}')
+    assert ok.status_code == 200
+    assert hashlib.sha256(ok.content).hexdigest() == hashlib.sha256(tetrahedron()).hexdigest()
+    assert tampered.status_code == 403
