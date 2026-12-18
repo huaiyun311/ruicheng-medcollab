@@ -199,8 +199,8 @@ def open_mesh():
     return (text[:cut] + 'endsolid ms3_open\n').encode()
 
 
-def test_TC15_mesh_closed_flag(flow, record_property):
-    """封閉網格標為 mesh_closed=True，缺面的網格標為 False，讓畫面提示體積僅供參考。"""
+def test_TC21_mesh_closed_flag(flow, record_property):
+    """TC21：封閉網格標為 mesh_closed=True，缺面的網格標為 False，讓畫面提示體積僅供參考。"""
     c, h, pid, _ = flow
     results = {}
     for name, data in (('closed', tetrahedron()), ('open', open_mesh())):

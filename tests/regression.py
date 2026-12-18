@@ -175,7 +175,7 @@ def _grant_edit(doctor_id):
 
 
 def test_final_locked_version_rejects_new_feedback(review_session, record_property):
-    """TC19：版本鎖定後，連新增回饋也會被拒絕（409），回饋數量不變。"""
+    """TC22：版本鎖定後，連新增回饋也會被拒絕（409），回饋數量不變。"""
     client, _, v2, _ = review_session
     signed = client.post(v2.removesuffix('/feedbacks') + '/lock', json={'reason': '鎖版測試', 'password': 'qa-local-password'})
     assert signed.status_code == 200, signed.text
@@ -186,7 +186,7 @@ def test_final_locked_version_rejects_new_feedback(review_session, record_proper
 
 
 def test_final_locked_version_rejects_new_reference(review_session, record_property):
-    """TC20：已簽核的版本不能事後補上回應關聯。"""
+    """TC23：已簽核的版本不能事後補上回應關聯。"""
     client, v1, v2, doctor_id = review_session
     _grant_edit(doctor_id)
     feedback_id = client.post(v1, json={'content': 'v1 意見', 'coordinates': {'x': 0, 'y': 0, 'z': 0}}).json()['feedback_id']
@@ -199,7 +199,7 @@ def test_final_locked_version_rejects_new_reference(review_session, record_prope
 
 
 def test_final_reference_rules(review_session, record_property):
-    """TC21：只能回應較舊版本的回饋，且同一則回饋不能重複關聯。"""
+    """TC24：只能回應較舊版本的回饋，且同一則回饋不能重複關聯。"""
     client, v1, v2, doctor_id = review_session
     _grant_edit(doctor_id)
     on_v2 = client.post(v2, json={'content': 'v2 意見', 'coordinates': {'x': 0, 'y': 0, 'z': 0}}).json()['feedback_id']
@@ -217,7 +217,7 @@ def test_final_reference_rules(review_session, record_property):
 
 
 def test_final_api_times_are_utc(review_session, record_property):
-    """TC22：API 回傳的時間都帶 UTC 標記（Z），前端才能正確換成台灣時間。"""
+    """TC25：API 回傳的時間都帶 UTC 標記（Z），前端才能正確換成台灣時間。"""
     client, _, v2, _ = review_session
     version = client.get(v2.removesuffix('/feedbacks')).json()
     record_property('actual', version['timestamp'])
