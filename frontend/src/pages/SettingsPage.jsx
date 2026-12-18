@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import useAuthStore from '../store/authStore'
+import '../styles/settings.css'
 
 const SETTINGS_GROUPS = [
   {
@@ -31,7 +32,7 @@ export default function SettingsPage() {
   const { logout } = useAuthStore()
 
   return (
-    <div className="ops-page">
+    <div className="ops-page settings-page">
       <header className="ops-topbar">
         <div className="ops-brand">
           <span className="ops-brand-mark">睿</span>
@@ -52,8 +53,10 @@ export default function SettingsPage() {
         <div className="settings-grid">
           {SETTINGS_GROUPS.map((group) => (
             <section className="ops-panel settings-card" key={group.title}>
-              <h2>{group.title}</h2>
-              <p>{group.description}</p>
+              <div>
+                <h2>{group.title}</h2>
+                <p>{group.description}</p>
+              </div>
               <div className="settings-links">
                 {group.items.map((item) => (
                   <button type="button" key={item.path} onClick={() => navigate(item.path)}>

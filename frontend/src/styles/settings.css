@@ -1,0 +1,27 @@
+.settings-page .ops-main { width: min(1040px, calc(100vw - 48px)); }
+.settings-page .ops-title-row h1 { color: #172033; font-size: 30px; font-weight: 800; }
+.settings-page .ops-title-row p { max-width: 640px; line-height: 1.6; }
+
+.settings-grid { display: grid; gap: 20px; }
+
+.settings-card.ops-panel { margin-bottom: 0; padding: 24px 26px; display: grid; grid-template-columns: minmax(200px, 1fr) minmax(0, 2fr); gap: 20px 32px; align-items: start; }
+.settings-card h2 { font-size: 18px; font-weight: 800; color: #172033; margin-bottom: 6px; }
+.settings-card > div:first-child p, .settings-card > p { color: #66758f; font-size: 14px; line-height: 1.6; }
+
+.settings-links { display: grid; gap: 10px; }
+.settings-links button {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  width: 100%; padding: 14px 44px 14px 16px; text-align: left; cursor: pointer;
+  background: #f7f9fc; border: 1px solid #dbe3ef; border-radius: 8px; color: #172033;
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.settings-links button::after { content: '›'; position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-size: 22px; color: #9aa6bd; transition: transform .15s, color .15s; }
+.settings-links button:hover { background: #fff; border-color: #5c67f2; box-shadow: 0 4px 14px rgba(92, 103, 242, .12); }
+.settings-links button:hover::after { color: #5c67f2; transform: translate(3px, -50%); }
+.settings-links button:focus-visible { outline: 2px solid #5c67f2; outline-offset: 2px; }
+.settings-links strong { font-size: 15px; font-weight: 700; }
+.settings-links span { font-size: 13px; color: #66758f; line-height: 1.5; }
+
+@media (max-width: 760px) {
+  .settings-card.ops-panel { grid-template-columns: 1fr; padding: 20px; gap: 14px; }
+}
