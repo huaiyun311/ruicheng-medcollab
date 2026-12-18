@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react
 import useAuthStore from './store/authStore'
 
 const LoginPage = lazy(() => import('./pages/LoginPage'))
-const LandingPage = lazy(() => import('./pages/LandingPage'))
+const ProjectHomePage = lazy(() => import('./pages/ProjectHomePage'))
 const ShowcasePage = lazy(() => import('./pages/ShowcasePage'))
 const JoinUsPage = lazy(() => import('./pages/JoinUsPage'))
 const ProjectsPage = lazy(() => import('./pages/ProjectsPage'))
@@ -52,7 +52,7 @@ export default function App() {
       <ScrollToTop />
       <Suspense fallback={<PageLoading />}>
         <Routes>
-          <Route path="/" element={<LandingPage />} />
+          <Route path="/" element={<ProjectHomePage />} />
           <Route path="/showcase" element={<ShowcasePage />} />
           <Route path="/join-us" element={<JoinUsPage />} />
           <Route path="/careers" element={<Navigate to="/join-us" replace />} />
