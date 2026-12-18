@@ -15,6 +15,7 @@ Railway 新建的服務已經不能用 Config-as-code，所以兩個程式庫服
 
 - **Dockerfile**：用環境變數 `RAILWAY_DOCKERFILE_PATH` 指定（見下方）。
 - **Start Command**（Settings › Deploy › Custom Start Command）：照抄 `deploy/railway/minio.json` 與 `deploy/railway/backend.json` 裡的 `startCommand`。
+- **Watch Paths**（Settings › Build）：minio 只填 `/docker/minio.Dockerfile`；backend 填 `/backend/**`、`/frontend/**`、`/tests/**`、`/docker/backend.Dockerfile`。只改文件（docs、README）時兩個服務都不會重建，可以省下免費額度。
 
 ## 環境變數
 
