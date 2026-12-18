@@ -30,7 +30,7 @@ docker compose -f docker-compose.ms3.yml exec -T backend python -m pytest \
   delivery_tests/test_upload_chain.py delivery_tests/regression.py tests/test_feedback_review.py -v
 ```
 
-Windows 可執行 `./test-ms3.ps1`。預期 16 passed（8 項上傳鏈整合測試 + 8 項回歸測試）。
+Windows 可執行 `./test-ms3.ps1`。預期 24 passed（9 項上傳鏈整合測試、13 項回歸測試、2 項回饋測試）。期末新增：鎖版後禁止新增回饋（TC19）、鎖版後禁止新增關聯（TC20）、關聯規則（TC21）、API 時間帶 UTC 標記（TC22）、非封閉網格標示（TC15）。
 測試會建立名稱為「MS3 integration」的合成專案，不會清除既有資料。
 `tests/sample-tetrahedron.stl` 是測試用四面體（邊長 10 mm，理論體積 1000/6 mm³）。
 
