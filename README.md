@@ -4,6 +4,8 @@ Web APP 開發期末專題，第 B 組。合作對象：睿程生醫股份有限
 
 > 所有示範資料、截圖與測試都是合成的，不含病患資料或企業未公開設計。
 
+**公開示範站：<https://backend-production-2db56dbe.up.railway.app>**（首頁介紹本專案，登入後可操作示範專案；帳號密碼請向組員索取。使用 Railway 免費試用額度，到期服務會停止。）
+
 ---
 
 ## 1. 這個專題解決什麼問題
@@ -109,7 +111,7 @@ docker compose -f docker-compose.ms3.yml down -v   # 刪除容器與所有資料
 
 自動測試使用的帳號（啟動時自動建立，密碼 `MS3-demo-only-2026`）：`admin@ms3.example`、`doctor@ms3.example`、`engineer@ms3.example`、`vendor@ms3.example`。
 
-> 這些帳號密碼只供本機示範。若要部署到公開網址，請更換所有密碼與 `docker-compose.ms3.yml` 中的金鑰。
+> 這些帳號密碼只供本機示範。公開示範站使用另外設定的密碼，沒有寫在文件裡；自行部署時請更換所有密碼與金鑰（見 [docs/DEPLOY.md](docs/DEPLOY.md)）。
 
 ## 6. 操作流程（輸入 → 處理 → 輸出）
 
@@ -232,11 +234,12 @@ MinIO 官方已不再提供社群版映像，所以 `docker/minio.Dockerfile` �
 
 ## 13. 已知限制
 
-- 目前只在本機以 Docker Compose 執行，尚未部署到公開網址。
+- 公開示範站使用 Railway 免費試用額度（30 天或 US$5），到期服務會停止；公開環境尚未用 pytest 完整跑過，只確認過網站、示範資料建立與檔案轉送。
 - 手機只以模擬器測試過（iPhone 13、降速網路，約 2.7 秒載入模型），尚未用實機與 5–10 MB 的大型模型測試。
 - 沒有通知功能：工程師上傳新版後，醫師仍需透過其他管道得知。
 - 簽核是設計紀錄輔助，不是具法律效力的電子簽章，也不是醫材品質系統認證。
 - 合作企業試用尚未完成，詳見期末報告第 5 章。
+- 程式庫中還有早期的公開官網頁面（`/showcase`、`/catalog`、`/order`、`/join-us`）與 AI 問答 API，不屬於本專題驗證的範圍：首頁不再連到它們，AI 問答需要設定 `OPENAI_API_KEY` 才會運作，LINE Bot 沒有實作。
 
 ## 14. 團隊
 
@@ -250,7 +253,7 @@ MinIO 官方已不再提供社群版映像，所以 `docker/minio.Dockerfile` �
 ## 15. 相關文件
 
 - [docs/DEMO.md](docs/DEMO.md)：現場 Demo 腳本
-- [docs/DEPLOY.md](docs/DEPLOY.md)：部署到 Railway 公開網址
+- [docs/DEPLOY.md](docs/DEPLOY.md)：部署到 Railway 公開網址（含 Watch Paths、環境變數與示範資料）
 - [docs/MS3.md](docs/MS3.md)：整合環境與測試說明
 - [docs/MS3_PROVENANCE.txt](docs/MS3_PROVENANCE.txt)：程式來源與修改紀錄
 - 期末書面報告與簡報：另行繳交至 NTU COOL
