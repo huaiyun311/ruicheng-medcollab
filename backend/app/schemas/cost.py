@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import List, Optional
 from pydantic import BaseModel
+from app.timeutil import UTCDateTime
 
 
 class CostCreate(BaseModel):
@@ -15,7 +16,7 @@ class CostOut(BaseModel):
     type: str
     amount: float
     description: Optional[str]
-    created_at: datetime
+    created_at: UTCDateTime
 
     model_config = {"from_attributes": True}
 
@@ -36,6 +37,7 @@ class BOMVersionContext(BaseModel):
     version_number: int
     status: str
     description: Optional[str] = None
+    mesh_closed: Optional[bool] = None
 
 
 class BOMOut(BaseModel):

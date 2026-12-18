@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from pydantic import BaseModel
+from app.timeutil import UTCDateTime
 
 
 class ReportOut(BaseModel):
@@ -10,6 +11,6 @@ class ReportOut(BaseModel):
     name: str
     report_type: str
     file_url: str
-    created_at: datetime
+    created_at: UTCDateTime
 
     model_config = {"from_attributes": True}

@@ -17,6 +17,7 @@ from app.models.model_version import ModelVersion
 from app.models.project import Project
 from app.models.report import Report
 from app.models.user import User, UserRole
+from app.timeutil import to_utc_iso
 
 router = APIRouter(prefix="/api/v1/audit", tags=["audit"])
 
@@ -102,7 +103,7 @@ def _serialize_log(db: Session, log: AuditLog) -> dict:
         "action": log.action.value,
         "entity_type": log.entity_type.value,
         "entity_id": log.entity_id,
-        "timestamp": log.timestamp.isoformat(),
+        "timestamp": to_utc_iso(log.timestamp),
         "ip_address": log.ip_address,
         "user_agent": log.user_agent,
         "request_id": log.request_id,

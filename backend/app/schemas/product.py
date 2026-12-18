@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import List, Optional
 
 from pydantic import BaseModel, Field
+from app.timeutil import UTCDateTime
 
 
 class ComponentCreate(BaseModel):
@@ -18,7 +19,7 @@ class ComponentCreate(BaseModel):
 
 class ComponentOut(ComponentCreate):
     component_id: int
-    created_at: datetime
+    created_at: UTCDateTime
 
     model_config = {"from_attributes": True}
 
@@ -57,7 +58,7 @@ class ProductUpdate(BaseModel):
 
 class ProductOut(ProductCreate):
     product_id: int
-    created_at: datetime
+    created_at: UTCDateTime
 
     model_config = {"from_attributes": True}
 
@@ -133,6 +134,6 @@ class ProductRequestUpdate(BaseModel):
 class ProductRequestOut(ProductRequestCreate):
     request_id: int
     status: str
-    created_at: datetime
+    created_at: UTCDateTime
 
     model_config = {"from_attributes": True}

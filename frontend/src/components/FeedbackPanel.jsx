@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import api from '../api/client'
 import { errorText } from '../utils/errors'
-import { FEEDBACK_STATUS_LABELS, ROLE_LABELS } from '../utils/format'
+import { FEEDBACK_STATUS_LABELS, ROLE_LABELS, formatDateTime } from '../utils/format'
 
 export default function FeedbackPanel({ projectId, versionId, canWrite = true, currentUserId, canModerate = false, isLocked = false, onChanged }) {
   const [feedbacks, setFeedbacks] = useState([])
@@ -88,6 +88,7 @@ export default function FeedbackPanel({ projectId, versionId, canWrite = true, c
                       {feedback.author_name || `使用者 #${feedback.author_id}`}
                       {feedback.author_role ? `・${ROLE_LABELS[feedback.author_role] || feedback.author_role}` : ''}
                       {pinned ? '・模型標註' : '・一般意見'}
+                      {feedback.created_at ? `・${formatDateTime(feedback.created_at)}` : ''}
                     </span>
                     <span style={{ fontSize: 11, fontWeight: 700, color: done ? '#15803d' : '#b45309' }}>{FEEDBACK_STATUS_LABELS[feedback.status] || feedback.status}</span>
                   </div>

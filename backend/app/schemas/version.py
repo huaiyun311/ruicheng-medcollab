@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel
+from app.timeutil import UTCDateTime
 
 
 class VersionLockRequest(BaseModel):
@@ -17,11 +18,12 @@ class VersionOut(BaseModel):
     version_number: int
     description: Optional[str]
     volume: Optional[float]
+    mesh_closed: Optional[bool] = None
     hash_value: str
     status: str
-    timestamp: datetime
+    timestamp: UTCDateTime
     signed_off_by: Optional[int] = None
-    signed_off_at: Optional[datetime] = None
+    signed_off_at: Optional[UTCDateTime] = None
     signoff_reason: Optional[str] = None
     signoff_user_snapshot: Optional[dict] = None
 

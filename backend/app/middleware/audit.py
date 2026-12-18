@@ -20,6 +20,7 @@ from app.models.model_version import ModelVersion
 from app.models.project import Project
 from app.models.report import Report
 from app.models.user import User
+from app.timeutil import to_utc_iso
 
 # (method, path_regex, action, entity_type, path_id_group)
 # path_id_group=None means read entity_id from response body
@@ -89,7 +90,9 @@ _SNAPSHOT_MODELS = {
 def _serialize(value: Any) -> Any:
     if isinstance(value, Enum):
         return value.value
-    if isinstance(value, (datetime, date)):
+    if isinstance(value, datetime):
+        return to_utc_iso(value)
+    if isinstance(value, date):
         return value.isoformat()
     if isinstance(value, Decimal):
         return float(value)

@@ -1,5 +1,6 @@
 from typing import Optional
 from pydantic import BaseModel
+from app.timeutil import UTCDateTime
 
 
 class Coordinates(BaseModel):
@@ -26,5 +27,6 @@ class FeedbackOut(BaseModel):
     status: str
     author_name: Optional[str] = None
     author_role: Optional[str] = None
+    created_at: Optional[UTCDateTime] = None
 
     model_config = {"from_attributes": True}

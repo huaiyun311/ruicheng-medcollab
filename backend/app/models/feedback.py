@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import String, Text, JSON, Enum as SAEnum, DateTime, ForeignKey
+from sqlalchemy import String, Text, JSON, Enum as SAEnum, DateTime, ForeignKey, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .base import Base, SoftDeleteMixin
 
@@ -23,6 +23,8 @@ class Feedback(Base, SoftDeleteMixin):
         SAEnum(FeedbackStatus), default=FeedbackStatus.submitted, nullable=False
     )
     resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # 回饋提出的時間（UTC），追溯「誰在什麼時候提出什麼意見」需要它。
+    created_at: Mapped[Optional[datetime]] = mapped_column(DateTime, server_default=func.now(), nullable=True)
     author = relationship("User", lazy="joined")
 
     @property

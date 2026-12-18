@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from pydantic import BaseModel, EmailStr
+from app.timeutil import UTCDateTime
 
 
 class UserCreate(BaseModel):
@@ -23,7 +24,7 @@ class UserOut(BaseModel):
     name: str
     email: EmailStr
     role: str
-    created_at: datetime
+    created_at: UTCDateTime
 
     model_config = {"from_attributes": True}
 
@@ -36,4 +37,4 @@ class ProjectMemberOut(BaseModel):
     name: str
     email: EmailStr
     role: str
-    last_activity_at: Optional[datetime] = None
+    last_activity_at: Optional[UTCDateTime] = None

@@ -49,7 +49,7 @@ export default function BOMPanel({ projectId, versionId }) {
   ]
   const rows = [
     { label: '材料', value: bom.material_name },
-    { label: 'STL 體積', value: bom.volume != null ? `${bom.volume.toFixed(2)} mm³` : '待解析' },
+    { label: 'STL 體積', value: bom.volume != null ? `${bom.volume.toFixed(2)} mm³${bom.version?.mesh_closed === false ? '（網格未封閉，僅供參考）' : ''}` : '待解析' },
     { label: '換算體積', value: bom.material_volume_cm3 != null ? `${bom.material_volume_cm3.toFixed(4)} cm³` : '待解析' },
     { label: '密度', value: `${bom.density.toFixed(4)} g/cm³` },
     { label: '材料重量', value: bom.material_quantity != null ? `${bom.material_quantity.toFixed(4)} g` : '待解析' },

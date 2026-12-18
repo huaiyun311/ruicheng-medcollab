@@ -189,3 +189,24 @@ def test_TC14_upload_job_bound_to_version(flow, record_property):
     b=init(flow)
     assert c.get(f'/api/v1/projects/{pid}/versions/{b}/upload/status/{job}',headers=h['admin']).status_code==404
     record_property('actual','Job from another version: 404')
+
+
+
+def open_mesh():
+    """少一個面的四面體：網格不封閉，體積不可靠。"""
+    text = tetrahedron().decode()
+    cut = text.rfind('facet normal')
+    return (text[:cut] + 'endsolid ms3_open\n').encode()
+
+
+def test_TC15_mesh_closed_flag(flow, record_property):
+    """封閉網格標為 mesh_closed=True，缺面的網格標為 False，讓畫面提示體積僅供參考。"""
+    c, h, pid, _ = flow
+    results = {}
+    for name, data in (('closed', tetrahedron()), ('open', open_mesh())):
+        vid = init(flow, total=1, sha=hashlib.sha256(data).hexdigest())
+        assert chunk(flow, vid, 0, data, hashlib.md5(data).hexdigest()).status_code == 204
+        complete(flow, vid)
+        results[name] = c.get(f'/api/v1/projects/{pid}/versions/{vid}', headers=h['admin']).json()['mesh_closed']
+    record_property('actual', str(results))
+    assert results == {'closed': True, 'open': False}

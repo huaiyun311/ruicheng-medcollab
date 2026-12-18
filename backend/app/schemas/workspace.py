@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from pydantic import BaseModel
+from app.timeutil import UTCDateTime
 
 
 class ProjectFileOut(BaseModel):
@@ -17,7 +18,7 @@ class ProjectFileOut(BaseModel):
     hash_value: Optional[str] = None
     metadata_json: Optional[dict] = None
     status: str
-    created_at: Optional[datetime] = None
+    created_at: Optional[UTCDateTime] = None
 
 
 class ProjectCommentOut(BaseModel):
@@ -30,8 +31,8 @@ class ProjectCommentOut(BaseModel):
     body: str
     coordinates_json: Optional[dict] = None
     status: str
-    created_at: Optional[datetime] = None
-    resolved_at: Optional[datetime] = None
+    created_at: Optional[UTCDateTime] = None
+    resolved_at: Optional[UTCDateTime] = None
 
 
 class ProjectEventOut(BaseModel):
@@ -43,6 +44,6 @@ class ProjectEventOut(BaseModel):
     target_id: Optional[int] = None
     summary: str
     payload_json: Optional[dict] = None
-    created_at: datetime
+    created_at: UTCDateTime
 
     model_config = {"from_attributes": True}

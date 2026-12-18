@@ -8,6 +8,7 @@ import os
 import tempfile
 
 from rq import get_current_job
+import numpy as np
 from stl import mesh as stl_mesh
 
 from app.database import SessionLocal
@@ -40,16 +41,35 @@ def _fetch_and_assemble(version_id: int) -> bytes:
     return buf.getvalue()
 
 
-def _calculate_volume(stl_data: bytes) -> float:
+def _is_closed_mesh(m) -> bool:
+    """每一條邊剛好被兩個三角形共用，網格才是封閉的，體積計算才可靠。"""
+    tris = np.round(np.asarray(m.vectors, dtype=np.float64), 6)
+    if len(tris) == 0:
+        return False
+    starts = tris.reshape(-1, 3)
+    ends = np.roll(tris, -1, axis=1).reshape(-1, 3)
+    # 同一條邊不管方向都要視為相同：把兩端點依字典順序排好再比較。
+    a_first = (starts[:, 0] < ends[:, 0]) | ((starts[:, 0] == ends[:, 0]) & ((starts[:, 1] < ends[:, 1]) | ((starts[:, 1] == ends[:, 1]) & (starts[:, 2] <= ends[:, 2]))))
+    lo = np.where(a_first[:, None], starts, ends)
+    hi = np.where(a_first[:, None], ends, starts)
+    _, counts = np.unique(np.hstack([lo, hi]), axis=0, return_counts=True)
+    return bool(np.all(counts == 2))
+
+
+def _analyse_mesh(stl_data: bytes) -> tuple[float, bool]:
     with tempfile.NamedTemporaryFile(suffix=".stl", delete=False) as f:
         f.write(stl_data)
         tmp_path = f.name
     try:
         m = stl_mesh.Mesh.from_file(tmp_path)
         volume, _, _ = m.get_mass_properties()
-        return abs(float(volume))
+        return abs(float(volume)), _is_closed_mesh(m)
     finally:
         os.unlink(tmp_path)
+
+
+def _calculate_volume(stl_data: bytes) -> float:
+    return _analyse_mesh(stl_data)[0]
 
 
 def _delete_chunks(version_id: int):
@@ -73,8 +93,8 @@ def process_upload(version_id: int):
         if actual_hash != version.hash_value:
             raise ValueError(f"Hash mismatch: expected {version.hash_value}, got {actual_hash}")
 
-        _set_progress(version_id, "PROCESSING", 60, "正在解析 STL 體積")
-        volume = _calculate_volume(file_data)
+        _set_progress(version_id, "PROCESSING", 60, "正在解析 STL 體積與網格")
+        volume, mesh_closed = _analyse_mesh(file_data)
 
         _set_progress(version_id, "PROCESSING", 80, "正在寫入模型檔案")
         ensure_bucket()
@@ -86,6 +106,7 @@ def process_upload(version_id: int):
 
         version.file_url = public_object_url(final_key)
         version.volume = volume
+        version.mesh_closed = mesh_closed
         version.status = VersionStatus.draft
         db.commit()
 

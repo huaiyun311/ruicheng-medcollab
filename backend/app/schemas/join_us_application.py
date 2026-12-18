@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Optional
 
 from pydantic import BaseModel
+from app.timeutil import UTCDateTime
 
 
 class JoinUsApplicationCreate(BaseModel):
@@ -21,6 +22,6 @@ class JoinUsApplicationUpdate(BaseModel):
 class JoinUsApplicationOut(JoinUsApplicationCreate):
     application_id: int
     status: str
-    created_at: datetime
+    created_at: UTCDateTime
 
     model_config = {"from_attributes": True}

@@ -15,6 +15,7 @@ from app.models.report import Report
 from app.models.user import User
 from app.models.user_project_mapping import AccessLevel
 from app.schemas.workspace import ProjectCommentOut, ProjectEventOut, ProjectFileOut
+from app.timeutil import to_utc_iso
 
 router = APIRouter(prefix="/api/v1/projects", tags=["workspace"])
 
@@ -73,7 +74,7 @@ def list_project_files(
                 "volume": version.volume,
                 "signoff_reason": version.signoff_reason,
                 "signed_off_by": version.signed_off_by,
-                "signed_off_at": version.signed_off_at.isoformat() if version.signed_off_at else None,
+                "signed_off_at": to_utc_iso(version.signed_off_at),
             },
             status=_version_file_status(version.status),
             created_at=version.timestamp,
@@ -158,7 +159,7 @@ def list_project_comments(
             body=feedback.content,
             coordinates_json=feedback.coordinates,
             status="resolved" if feedback.resolved_at else feedback.status.value,
-            created_at=None,
+            created_at=feedback.created_at,
             resolved_at=feedback.resolved_at,
         )
         for feedback, version in feedback_rows

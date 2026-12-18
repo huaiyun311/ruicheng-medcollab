@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Any, Dict, Optional
 
 from pydantic import BaseModel
+from app.timeutil import UTCDateTime
 
 
 class PublicSiteContentIn(BaseModel):
@@ -10,4 +11,4 @@ class PublicSiteContentIn(BaseModel):
 
 class PublicSiteContentOut(BaseModel):
     content: Dict[str, Any]
-    updated_at: Optional[datetime] = None
+    updated_at: Optional[UTCDateTime] = None

@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Optional
 from pydantic import BaseModel
+from app.timeutil import UTCDateTime
 
 
 class ProjectCreate(BaseModel):
@@ -20,7 +21,7 @@ class ProjectOut(BaseModel):
     product_id: Optional[int] = None
     product_name: Optional[str] = None
     material_name: Optional[str] = None
-    updated_at: Optional[datetime] = None
+    updated_at: Optional[UTCDateTime] = None
     current_access_level: Optional[str] = None
 
     model_config = {"from_attributes": True}

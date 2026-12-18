@@ -21,7 +21,7 @@ import httpx
 from passlib.context import CryptContext
 
 from app.database import SessionLocal
-from app.models import Material, ModelVersion, Project, User
+from app.models import Feedback, Material, ModelVersion, Project, User
 from app.models.event import Event
 from app.models.user import UserRole
 
@@ -93,6 +93,17 @@ def happened(days_ago, hours=10):
     yield when
     with SessionLocal.begin() as db:
         db.query(Event).filter(Event.event_id > before_id).update({'created_at': when}, synchronize_session=False)
+        # 這段期間新增的回饋，提出時間也跟著事件一起調整。
+        new_feedback_ids = [
+            row[0] for row in db.query(Event.target_id).filter(
+                Event.event_id > before_id,
+                Event.event_type == 'comment.created',
+                Event.target_type == 'feedback',
+            )
+        ]
+        if new_feedback_ids:
+            db.query(Feedback).filter(Feedback.feedback_id.in_(new_feedback_ids)).update(
+                {'created_at': when}, synchronize_session=False)
 
 
 def upload(who, project_id, material_id, filename, description, parent=None):
