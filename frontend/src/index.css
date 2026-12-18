@@ -1471,3 +1471,18 @@ body {
   margin-top: 8px;
   border-radius: 8px;
 }
+
+
+/* 手機：專案列表改成一張張卡片，不需要左右滑動 */
+@media (max-width: 640px) {
+  .ops-table thead { display: none; }
+  .ops-table { min-width: 0; }
+  .ops-table, .ops-table tbody, .ops-table tr, .ops-table td { display: block; width: 100%; box-sizing: border-box; }
+  .ops-table tr { padding: 14px 16px; border-bottom: 1px solid #e5eaf1; }
+  .ops-table td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 0; border: 0; text-align: right; }
+  .ops-table td > * { min-width: 0; }
+  .ops-table td::before { content: attr(data-label); color: #66758f; font-size: 12px; font-weight: 700; text-align: left; flex: 0 0 auto; }
+  .ops-table td[data-label="專案名稱"] { display: block; text-align: left; padding-bottom: 8px; }
+  .ops-table td[data-label="專案名稱"]::before { content: none; }
+  .ops-table-wrap { overflow-x: visible; }
+}

@@ -193,22 +193,22 @@ export default function ProjectsPage() {
                 <tbody>
                   {filteredRows.map(({ project, versions, latest }) => (
                     <tr key={project.project_id}>
-                      <td>
+                      <td data-label="專案名稱">
                         <button className="ops-link-button" onClick={() => navigate(`/projects/${project.project_id}`)}>
                           {project.name}
                         </button>
                         <div className="ops-muted">{project.description || '尚無描述'}</div>
                       </td>
-                      <td>
+                      <td data-label="器材/材料">
                         {project.product_name || '未設定'}
                         <div className="ops-muted">{project.material_name || '材料未設定'}</div>
                       </td>
-                      <td><StatusPill tone={statusTone(project.status)}>{formatStatus(project.status, PROJECT_STATUS_LABELS)}</StatusPill></td>
-                      <td>{latest ? `v${latest.version_number}` : '無'}</td>
-                      <td><StatusPill tone={statusTone(latest?.status)}>{formatStatus(latest?.status)}</StatusPill></td>
-                      <td>{versions.length}</td>
-                      <td>{latest?.timestamp ? formatRelative(latest.timestamp) : '未記錄'}</td>
-                      <td>
+                      <td data-label="專案狀態"><StatusPill tone={statusTone(project.status)}>{formatStatus(project.status, PROJECT_STATUS_LABELS)}</StatusPill></td>
+                      <td data-label="最新版本">{latest ? `v${latest.version_number}` : '無'}</td>
+                      <td data-label="版本狀態"><StatusPill tone={statusTone(latest?.status)}>{formatStatus(latest?.status)}</StatusPill></td>
+                      <td data-label="版本數">{versions.length}</td>
+                      <td data-label="最後更新">{latest?.timestamp ? formatRelative(latest.timestamp) : '未記錄'}</td>
+                      <td data-label="操作">
                         <button className="ops-row-action" onClick={() => navigate(`/projects/${project.project_id}`)}>查看詳情</button>
                       </td>
                     </tr>
