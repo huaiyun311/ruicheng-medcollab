@@ -155,10 +155,16 @@ def set_version_time(version_id, when):
 
 
 def create_project(name, description, product, material, members, days_ago):
-    with SessionLocal() as db:
-        if db.query(Project).filter_by(name=name, is_deleted=False).first():
+    with SessionLocal.begin() as db:
+        existing = db.query(Project).filter_by(name=name, is_deleted=False).first()
+        if existing and db.query(ModelVersion).filter_by(project_id=existing.project_id).first():
             print(f'略過已存在的專案：{name}')
             return None
+        if existing:
+            # 上次建立到一半就失敗（例如檔案服務還沒啟動），把空專案標成刪除後重建。
+            existing.is_deleted = True
+            existing.deleted_at = datetime.utcnow()
+            print(f'重建未完成的專案：{name}')
     with happened(days_ago, 9) as when:
         project = api.call('admin', 'POST', '/projects/', json={'name': name, 'description': description, 'product_name': product, 'material_name': material})
         for who, level in members:
@@ -169,6 +175,23 @@ def create_project(name, description, product, material, members, days_ago):
     return project['project_id']
 
 
+def wait_for_services(timeout=180):
+    """雲端部署時，網站與檔案服務可能比這支程式晚幾十秒才就緒。"""
+    from app.storage import ensure_bucket
+    deadline = time.time() + timeout
+    while True:
+        try:
+            httpx.get(BASE.rsplit('/api/', 1)[0] + '/health', timeout=5).raise_for_status()
+            ensure_bucket()
+            return
+        except Exception as exc:
+            if time.time() > deadline:
+                raise
+            print(f'等待服務就緒：{type(exc).__name__}')
+            time.sleep(5)
+
+
+wait_for_services()
 USER_IDS, MATERIAL_IDS = ensure_accounts()
 
 
@@ -242,7 +265,7 @@ def cranial_case():
 mandible_case()
 tibial_case()
 cranial_case()
-print(f'\n完成。示範帳號密碼皆為 {PASSWORD}：')
+print('\n完成。示範帳號密碼皆為 ' + ('環境變數 DEMO_PASSWORD 的值' if os.environ.get('DEMO_PASSWORD') else PASSWORD) + '：')
 for name, email, role in USERS.values():
     print(f'  {name:<10} {email}')
 print('現場展示可用的新版本檔案：backend/demo/models/cranial_mesh_v2.stl')

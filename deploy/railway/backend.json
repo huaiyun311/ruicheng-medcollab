@@ -5,7 +5,7 @@
     "dockerfilePath": "docker/backend.Dockerfile"
   },
   "deploy": {
-    "startCommand": "sh -c 'alembic upgrade head && python seed_ms3.py && (rq worker --url \"$REDIS_URL\" default &) && exec uvicorn delivery_app:app --host 0.0.0.0 --port ${PORT:-8000}'",
+    "startCommand": "sh -c 'alembic upgrade head && python seed_ms3.py && (rq worker --url \"$REDIS_URL\" default &) && (if [ \"$SEED_DEMO\" = 1 ]; then sleep 30; DEMO_API=http://127.0.0.1:${PORT:-8000}/api/v1 python seed_demo.py; fi &) && exec uvicorn delivery_app:app --host 0.0.0.0 --port ${PORT:-8000}'",
     "healthcheckPath": "/health",
     "healthcheckTimeout": 300,
     "restartPolicyType": "ON_FAILURE"
