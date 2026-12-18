@@ -81,7 +81,12 @@ def create_feedback(
 ):
     if current_user.role not in (UserRole.doctor, UserRole.admin):
         raise HTTPException(status_code=403, detail="Only doctors or system admins can create model feedback")
-    _get_version_or_404(version_id, project_id, db)
+    version = _get_version_or_404(version_id, project_id, db)
+    # 簽核鎖定後的版本是正式紀錄，不可再新增標註；處理中的版本還沒有可審閱的檔案。
+    if version.status == VersionStatus.locked:
+        raise HTTPException(status_code=409, detail="Locked versions cannot receive new feedback")
+    if version.status == VersionStatus.uploading:
+        raise HTTPException(status_code=409, detail="Version is still processing")
     feedback = Feedback(
         target_version_id=version_id,
         author_id=current_user.user_id,

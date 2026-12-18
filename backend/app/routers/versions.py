@@ -22,6 +22,7 @@ from app.schemas.cost import BOMOut, BOMProductContext, BOMVersionContext, CostO
 from app.schemas.reference_edge import ReferenceEdgeCreate, ReferenceEdgeOut, TraceabilityOut, TraceEdge, TraceNode
 from app.schemas.version import VersionLockRequest, VersionOut
 from app.services.events import record_event
+from app.timeutil import to_utc_iso
 
 router = APIRouter(prefix="/api/v1/projects", tags=["versions"])
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -128,7 +129,10 @@ def add_reference(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_project_access(AccessLevel.edit)),
 ):
-    _get_version_or_404(version_id, project_id, db)
+    source = _get_version_or_404(version_id, project_id, db)
+    # 已簽核的版本內容固定，不能事後補上「回應了哪些回饋」。
+    if source.status == VersionStatus.locked:
+        raise HTTPException(status_code=409, detail="Locked versions cannot get new references")
     try:
         target_type = TargetType(body.target_type)
     except ValueError:
@@ -150,6 +154,10 @@ def add_reference(
         )
         if not target:
             raise HTTPException(status_code=404, detail="Feedback target not found in this project")
+        target_version = db.get(ModelVersion, target.target_version_id)
+        # 新版只能回應「比它舊」的版本上的回饋，避免出現倒過來的追溯關係。
+        if target_version.version_number >= source.version_number:
+            raise HTTPException(status_code=422, detail="A version can only address feedback on an earlier version")
     elif target_type == TargetType.report:
         target = db.query(Report).filter(
             Report.report_id == body.target_id,
@@ -159,11 +167,18 @@ def add_reference(
         if not target:
             raise HTTPException(status_code=404, detail="Report target not found in this project")
 
+    duplicate = db.query(ReferenceEdge).filter(
+        ReferenceEdge.source_version_id == version_id,
+        ReferenceEdge.target_type == target_type,
+        ReferenceEdge.target_id == body.target_id,
+    ).first()
+    if duplicate:
+        raise HTTPException(status_code=409, detail="Reference already exists")
+
     edge = ReferenceEdge(source_version_id=version_id, target_type=target_type, target_id=body.target_id)
     db.add(edge)
     if target_type == TargetType.feedback:
         # 新版本回應了這則回饋：標記為已處理，並寫入時間線。
-        source = _get_version_or_404(version_id, project_id, db)
         target.status = FeedbackStatus.converted
         record_event(
             db,
@@ -242,6 +257,7 @@ def _build_bom(project_id: int, version_id: int, db: Session) -> BOMOut:
             version_number=version.version_number,
             status=version.status.value,
             description=version.description,
+            mesh_closed=version.mesh_closed,
         ),
         material_name=material.name,
         volume=version.volume,
@@ -341,9 +357,9 @@ def get_traceability(
                 "hash_value": version.hash_value,
                 "material_id": version.material_id,
                 "version_id": version.version_id,
-                "timestamp": version.timestamp.isoformat() if version.timestamp else None,
+                "timestamp": to_utc_iso(version.timestamp),
                 "signed_off_by": version.signed_off_by,
-                "signed_off_at": version.signed_off_at.isoformat() if version.signed_off_at else None,
+                "signed_off_at": to_utc_iso(version.signed_off_at),
                 "signoff_reason": version.signoff_reason,
                 "signoff_user_snapshot": version.signoff_user_snapshot,
             },
@@ -411,7 +427,7 @@ def get_traceability(
                     "kind": "report",
                     "file_url": report.file_url,
                     "report_type": report.report_type,
-                    "created_at": report.created_at.isoformat() if report.created_at else None,
+                    "created_at": to_utc_iso(report.created_at),
                 },
                 style={"background": "#713f12", "border": "2px solid #facc15", "color": "#f1f5f9"},
             ))

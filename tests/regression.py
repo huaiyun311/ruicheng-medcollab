@@ -157,3 +157,68 @@ def test_ms3_vendor_cannot_create_project(review_session, record_property):
     response = client.post('/api/v1/projects/', json={'name': 'vendor probe'})
     record_property('actual', str(response.status_code))
     assert response.status_code == 403, response.text
+
+
+# ---- 期末收尾（老師 MS3 回饋：鎖版後回饋不可再變動、版本與回饋關聯要穩定）----
+
+def _grant_edit(doctor_id):
+    from app.database import get_db
+    from app.main import app
+    from app.models.user_project_mapping import AccessLevel, UserProjectMapping
+    dbgen = app.dependency_overrides[get_db]()
+    db = next(dbgen)
+    try:
+        db.query(UserProjectMapping).filter_by(user_id=doctor_id).update({'access_level': AccessLevel.edit})
+        db.commit()
+    finally:
+        dbgen.close()
+
+
+def test_final_locked_version_rejects_new_feedback(review_session, record_property):
+    """TC19：版本鎖定後，連新增回饋也會被拒絕（409），回饋數量不變。"""
+    client, _, v2, _ = review_session
+    signed = client.post(v2.removesuffix('/feedbacks') + '/lock', json={'reason': '鎖版測試', 'password': 'qa-local-password'})
+    assert signed.status_code == 200, signed.text
+    created = client.post(v2, json={'content': '鎖版後新增', 'coordinates': {'x': 1, 'y': 1, 'z': 1}})
+    record_property('actual', f'POST={created.status_code}')
+    assert created.status_code == 409, created.text
+    assert client.get(v2).json() == []
+
+
+def test_final_locked_version_rejects_new_reference(review_session, record_property):
+    """TC20：已簽核的版本不能事後補上回應關聯。"""
+    client, v1, v2, doctor_id = review_session
+    _grant_edit(doctor_id)
+    feedback_id = client.post(v1, json={'content': 'v1 意見', 'coordinates': {'x': 0, 'y': 0, 'z': 0}}).json()['feedback_id']
+    version2 = v2.removesuffix('/feedbacks')
+    assert client.post(version2 + '/lock', json={'reason': '鎖版', 'password': 'qa-local-password'}).status_code == 200
+    linked = client.post(version2 + '/references', json={'target_type': 'feedback', 'target_id': feedback_id})
+    record_property('actual', f'link={linked.status_code}; status={client.get(v1).json()[0]["status"]}')
+    assert linked.status_code == 409, linked.text
+    assert client.get(v1).json()[0]['status'] != 'converted'
+
+
+def test_final_reference_rules(review_session, record_property):
+    """TC21：只能回應較舊版本的回饋，且同一則回饋不能重複關聯。"""
+    client, v1, v2, doctor_id = review_session
+    _grant_edit(doctor_id)
+    on_v2 = client.post(v2, json={'content': 'v2 意見', 'coordinates': {'x': 0, 'y': 0, 'z': 0}}).json()['feedback_id']
+    on_v1 = client.post(v1, json={'content': 'v1 意見', 'coordinates': {'x': 0, 'y': 0, 'z': 0}}).json()['feedback_id']
+    version1, version2 = v1.removesuffix('/feedbacks'), v2.removesuffix('/feedbacks')
+    backwards = client.post(version1 + '/references', json={'target_type': 'feedback', 'target_id': on_v2})
+    same = client.post(version2 + '/references', json={'target_type': 'feedback', 'target_id': on_v2})
+    first = client.post(version2 + '/references', json={'target_type': 'feedback', 'target_id': on_v1})
+    again = client.post(version2 + '/references', json={'target_type': 'feedback', 'target_id': on_v1})
+    record_property('actual', f'backwards={backwards.status_code}; same={same.status_code}; first={first.status_code}; again={again.status_code}')
+    assert backwards.status_code == 422
+    assert same.status_code == 422
+    assert first.status_code == 201
+    assert again.status_code == 409
+
+
+def test_final_api_times_are_utc(review_session, record_property):
+    """TC22：API 回傳的時間都帶 UTC 標記（Z），前端才能正確換成台灣時間。"""
+    client, _, v2, _ = review_session
+    version = client.get(v2.removesuffix('/feedbacks')).json()
+    record_property('actual', version['timestamp'])
+    assert version['timestamp'].endswith('Z')

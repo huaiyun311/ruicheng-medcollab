@@ -284,11 +284,12 @@ export default function ProjectDetailPage() {
         if (status.status === 'DONE' || status.status === 'FAILED') {
           window.clearInterval(poll)
           let linked = 0
+          let linkFailed = 0
           if (status.status === 'DONE') {
             for (const feedbackId of addressed) {
               await api.post(`/projects/${id}/versions/${init.version_id}/references`, { target_type: 'feedback', target_id: feedbackId })
                 .then(() => { linked += 1 })
-                .catch(() => {})
+                .catch(() => { linkFailed += 1 })
             }
           }
           setUploading(false)
@@ -299,7 +300,8 @@ export default function ProjectDetailPage() {
           const uploaded = freshVersions.find((version) => version.version_id === init.version_id)
           if (status.status === 'DONE' && uploaded) setActiveVersion(uploaded)
           if (status.status === 'FAILED') showStatus('模型處理失敗：檔案雜湊不符或格式錯誤，請重新上傳。', 'error')
-          if (status.status === 'DONE') showStatus(linked ? `上傳完成，已標記 ${linked} 則回饋在新版處理。` : '上傳完成，版本清單已更新。', 'success')
+          if (status.status === 'DONE' && linkFailed) showStatus(`上傳完成，但有 ${linkFailed} 則回饋沒有成功關聯，請到溯源圖確認後重新勾選。`, 'error')
+          else if (status.status === 'DONE') showStatus(linked ? `上傳完成，已標記 ${linked} 則回饋在新版處理。` : '上傳完成，版本清單已更新。', 'success')
         }
       }, 1200)
     } catch (error) {
@@ -794,6 +796,9 @@ function VersionList({ versions, activeVersion, setActiveVersion }) {
           </div>
           <div style={{ color: '#66758f', fontSize: 12, marginTop: 4 }}>{version.description || '尚無描述'}</div>
           <div style={{ color: '#7b889b', fontSize: 11, marginTop: 4 }}>{formatDate(version.timestamp)}・SHA-256 {String(version.hash_value || '').slice(0, 8)}</div>
+          {version.mesh_closed === false && (
+            <div style={{ color: '#b45309', fontSize: 11, fontWeight: 700, marginTop: 4 }}>網格未封閉（有破洞），體積與材料成本僅供參考</div>
+          )}
         </button>
       ))}
     </div>
