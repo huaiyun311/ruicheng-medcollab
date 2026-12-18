@@ -23,6 +23,7 @@ from passlib.context import CryptContext
 from app.database import SessionLocal
 from app.models import Feedback, Material, ModelVersion, Project, User
 from app.models.event import Event
+from app.models.model_version import VersionStatus
 from app.models.user import UserRole
 
 BASE = os.environ.get('DEMO_API', 'http://127.0.0.1:8000/api/v1')
@@ -157,11 +158,13 @@ def set_version_time(version_id, when):
 def create_project(name, description, product, material, members, days_ago):
     with SessionLocal.begin() as db:
         existing = db.query(Project).filter_by(name=name, is_deleted=False).first()
-        if existing and db.query(ModelVersion).filter_by(project_id=existing.project_id).first():
-            print(f'略過已存在的專案：{name}')
-            return None
         if existing:
-            # 上次建立到一半就失敗（例如檔案服務還沒啟動），把空專案標成刪除後重建。
+            statuses = {v.status for v in db.query(ModelVersion).filter_by(project_id=existing.project_id)}
+            if statuses and VersionStatus.uploading not in statuses:
+                print(f'略過已存在的專案：{name}')
+                return None
+        if existing:
+            # 上次建立到一半就失敗（例如檔案服務還沒啟動），把未完成的專案標成刪除後重建。
             existing.is_deleted = True
             existing.deleted_at = datetime.utcnow()
             print(f'重建未完成的專案：{name}')
