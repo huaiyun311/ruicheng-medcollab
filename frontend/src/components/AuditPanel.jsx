@@ -47,6 +47,7 @@ export default function AuditPanel({ compact = false }) {
   const [logs, setLogs] = useState([])
   const [entityType, setEntityType] = useState('')
   const [selected, setSelected] = useState(null)
+  const [exportError, setExportError] = useState('')
 
   const load = useCallback(() => {
     const query = entityType ? `?entity_type=${entityType}&limit=50` : '?limit=50'
@@ -57,8 +58,21 @@ export default function AuditPanel({ compact = false }) {
     load()
   }, [load])
 
-  const download = (kind) => {
-    window.open(`/api/v1/audit/logs/export.${kind}${entityType ? `?entity_type=${entityType}` : ''}`, '_blank')
+  // 匯出需要登入權杖，直接開新分頁不會帶上，所以先用 api 取回檔案再存檔。
+  const download = async (kind) => {
+    try {
+      const query = entityType ? `?entity_type=${entityType}` : ''
+      const { data } = await api.get(`/audit/logs/export.${kind}${query}`, { responseType: 'blob' })
+      const url = URL.createObjectURL(data)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `audit_logs.${kind}`
+      link.click()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      setExportError('')
+    } catch {
+      setExportError('匯出失敗：需要管理員權限，或請稍後再試。')
+    }
   }
 
   return (
@@ -78,6 +92,7 @@ export default function AuditPanel({ compact = false }) {
           <button onClick={() => download('csv')} style={buttonStyle}>匯出 CSV</button>
           <button onClick={() => download('pdf')} style={buttonStyle}>匯出 PDF</button>
         </div>
+        {exportError && <div role="alert" style={{ color: '#b42318', fontSize: 13, marginBottom: 12 }}>{exportError}</div>}
         <div style={{ display: 'grid', gap: 8, maxHeight: compact ? 360 : 580, overflowY: 'auto', paddingRight: 6, scrollbarColor: '#c5cfdd #f8fafc' }}>
           {logs.length === 0 ? <p style={{ color: '#64748b' }}>目前沒有稽核紀錄。</p> : logs.map((log) => (
             <button

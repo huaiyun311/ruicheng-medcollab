@@ -8,7 +8,7 @@ FROM public.ecr.aws/docker/library/python@sha256:5b5fe805d367f8f5a359ded6ab2652b
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app
 WORKDIR /app
 COPY backend/requirements.txt backend/requirements-lock.txt ./
-RUN pip install --no-cache-dir -r requirements-lock.txt
+RUN pip install --no-cache-dir --timeout 120 --retries 10 -r requirements-lock.txt
 COPY backend/ ./
 COPY tests/ ./delivery_tests/
 COPY --from=ui /ui/dist /app/frontend_dist

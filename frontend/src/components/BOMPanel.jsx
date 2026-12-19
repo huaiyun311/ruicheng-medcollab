@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import api from '../api/client'
 
 const CURRENCIES = {
-  USD: '$',
   TWD: 'NT$',
+  USD: 'US$',
   EUR: '€',
   JPY: '¥',
 }
@@ -17,7 +17,7 @@ const UNIT_PRICE_LABELS = {
 export default function BOMPanel({ projectId, versionId }) {
   const [bom, setBom] = useState(null)
   const [quoteAmount, setQuoteAmount] = useState('')
-  const [currency, setCurrency] = useState('USD')
+  const [currency, setCurrency] = useState('TWD')
 
   useEffect(() => {
     if (!versionId) return
