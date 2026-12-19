@@ -266,7 +266,14 @@ def list_project_events(
         )
         .all()
     )
+    # 已有「新增回饋」事件的意見不再補一筆，改在原事件上顯示版本與內容，避免同一則意見出現兩次。
+    feedback_summaries = {
+        feedback.feedback_id: f"v{version.version_number} 醫師回饋：{feedback.content}"
+        for feedback, version in feedback_rows
+    }
     for feedback, version in feedback_rows:
+        if ("comment.created", "feedback", feedback.feedback_id) in existing_keys:
+            continue
         add_synthetic_event(
             event_type="feedback.created",
             target_type="feedback",
@@ -274,11 +281,18 @@ def list_project_events(
             actor_id=feedback.author_id,
             summary=f"v{version.version_number} 醫師回饋：{feedback.content}",
             payload_json={"status": feedback.status.value, "coordinates": feedback.coordinates},
-            created_at=feedback.resolved_at or version.timestamp,
+            created_at=feedback.created_at or version.timestamp,
         )
 
+    native_rows = []
+    for event in native_events:
+        row = ProjectEventOut.model_validate(event)
+        if event.event_type == "comment.created" and event.target_type == "feedback":
+            row.summary = feedback_summaries.get(event.target_id, row.summary)
+        native_rows.append(row)
+
     return sorted(
-        [*native_events, *synthetic_events],
-        key=lambda event: event.created_at if isinstance(event, Event) else event["created_at"],
+        [*native_rows, *(ProjectEventOut(**event) for event in synthetic_events)],
+        key=lambda event: event.created_at,
         reverse=True,
     )

@@ -1,4 +1,4 @@
-"""建立展示用的合成資料（3 個專案、7 個版本、醫師回饋與簽核紀錄）。
+"""建立展示用的合成資料（3 個專案、6 個版本、醫師回饋與簽核紀錄；第 7 個 STL 留給現場 Demo 上傳）。
 
 全部資料都是合成的：人名、帳號、STL 幾何都不是真實病患或企業資料。
 模型版本透過真正的上傳 API（分塊上傳 → 背景 worker 驗證 → 建立版本）建立，
@@ -22,6 +22,7 @@ from passlib.context import CryptContext
 
 from app.database import SessionLocal
 from app.models import Feedback, Material, ModelVersion, Project, User
+from app.models.audit_log import AuditLog
 from app.models.event import Event
 from app.models.model_version import VersionStatus
 from app.models.user import UserRole
@@ -90,11 +91,15 @@ def happened(days_ago, hours=10):
     """把這段操作產生的事件時間調到 days_ago 天前（台灣時間約上午／下午）。"""
     with SessionLocal() as db:
         before = db.query(Event.event_id).order_by(Event.event_id.desc()).first()
+        last_log = db.query(AuditLog.log_id).order_by(AuditLog.log_id.desc()).first()
     before_id = before[0] if before else 0
+    last_log_id = last_log[0] if last_log else 0
     when = (NOW - timedelta(days=days_ago)).replace(hour=hours - 8, minute=(days_ago * 7) % 60, second=0, microsecond=0)
     yield when
     with SessionLocal.begin() as db:
         db.query(Event).filter(Event.event_id > before_id).update({'created_at': when}, synchronize_session=False)
+        # 稽核紀錄的時間也要一起調整，才會和版本日期一致。（IP 仍是 127.0.0.1，因為示範資料由伺服器內的腳本建立。）
+        db.query(AuditLog).filter(AuditLog.log_id > last_log_id).update({'timestamp': when}, synchronize_session=False)
         # 這段期間新增的回饋，提出時間也跟著事件一起調整。
         new_feedback_ids = [
             row[0] for row in db.query(Event.target_id).filter(

@@ -202,14 +202,15 @@ def export_audit_default(
     return export_audit_csv(entity_type=entity_type, user_id=user_id, db=db, _=current_user)
 
 
-def _pdf_escape(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+def _pdf_text(value: str) -> str:
+    """轉成 UCS-2 十六進位字串，中文才不會變成問號（Helvetica 沒有中文字）。"""
+    return "<" + "".join(ch if ord(ch) < 0x10000 else "?" for ch in value).encode("utf-16-be").hex() + ">"
 
 
 def _simple_pdf(lines: List[str]) -> bytes:
-    content_lines = ["BT", "/F1 10 Tf", "40 800 Td", "14 TL"]
+    content_lines = ["BT", "/F1 8 Tf", "40 800 Td", "14 TL"]
     for line in lines[:52]:
-        content_lines.append(f"({_pdf_escape(line[:120])}) Tj")
+        content_lines.append(f"{_pdf_text(line[:130])} Tj")
         content_lines.append("T*")
     content_lines.append("ET")
     stream = "\n".join(content_lines).encode("latin-1", errors="replace")
@@ -218,8 +219,11 @@ def _simple_pdf(lines: List[str]) -> bytes:
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        # 使用 PDF 標準的繁體中文字型名稱，由閱讀器以系統字型顯示，不必內嵌字型檔。
+        b"<< /Type /Font /Subtype /Type0 /BaseFont /MSung-Light-UniCNS-UCS2-H /Encoding /UniCNS-UCS2-H /DescendantFonts [6 0 R] >>",
         b"<< /Length " + str(len(stream)).encode("ascii") + b" >>\nstream\n" + stream + b"\nendstream",
+        b"<< /Type /Font /Subtype /CIDFontType0 /BaseFont /MSung-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (CNS1) /Supplement 0 >> /FontDescriptor 7 0 R /DW 1000 /W [1 95 500] >>",
+        b"<< /Type /FontDescriptor /FontName /MSung-Light /Flags 6 /FontBBox [-160 -249 1015 888] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 880 /StemV 93 >>",
     ]
 
     pdf = bytearray(b"%PDF-1.4\n")

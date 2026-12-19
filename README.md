@@ -50,7 +50,7 @@ Web APP 開發期末專題，第 B 組。合作對象：睿程生醫股份有限
    │  /api/v1（JSON＋JWT、分塊表單）
 FastAPI（同一網址也提供前端）
    ├── MySQL：使用者、專案、成員、版本、回饋、版本關聯、簽核、事件
-   ├── MinIO：分塊暫存與正式 STL；瀏覽器以 15 分鐘有效的簽名網址直接下載
+   ├── MinIO：分塊暫存與正式 STL；本機版由瀏覽器以 15 分鐘有效的簽名網址直接下載，公開站改由網站轉送
    └── Redis 佇列 ──► RQ Worker：組檔 → 比對 SHA-256 → 算體積、檢查網格 → 更新版本狀態
 ```
 
@@ -84,7 +84,7 @@ docker compose -f docker-compose.ms3.yml exec backend python seed_demo.py
 完成後開啟 **<http://127.0.0.1:18080/login>**。
 
 - 啟動時會自動執行資料庫遷移（`alembic upgrade head`），並建立四個測試帳號。
-- `seed_demo.py` 會透過正式的上傳 API 建立 3 個示範專案、7 個版本、醫師意見與簽核紀錄。只需執行一次；同名專案已存在時會略過。
+- `seed_demo.py` 會透過正式的上傳 API 建立 3 個示範專案、6 個版本、醫師意見與簽核紀錄（第 7 個 STL 留給現場 Demo 上傳）。只需執行一次；同名專案已存在時會略過。
 - API 文件（Swagger）：<http://127.0.0.1:18080/docs>
 
 ### 停止與重設
@@ -155,7 +155,7 @@ docker compose -f docker-compose.ms3.yml exec -T backend python -m pytest \
 | `tests/regression.py`（13 項） | 權限、簽核密碼、重複簽核、廠商不可新增意見、鎖定後不可修改／刪除／新增意見與關聯、關聯規則、API 時間帶 UTC |
 | `backend/tests/test_feedback_review.py`（2 項） | 定點意見保存在所選版本、意見需要完整 XYZ 座標 |
 
-測試會建立名稱以「MS3 integration」開頭的合成專案，不會刪除既有資料。各測試案例編號（TC01–TC25）與結果見期末報告第 4.8 節與 [docs/MS3.md](docs/MS3.md)。
+測試會建立名稱以「MS3 integration」開頭的合成專案，不會刪除既有資料。各測試案例編號（TC01–TC26）與結果見期末報告第 4.8 節與 [docs/MS3.md](docs/MS3.md)。
 
 ## 9. 目錄結構
 
@@ -217,7 +217,7 @@ ruicheng-medcollab/
 | `model_versions` | 版本號、檔案雜湊、體積、網格是否封閉、狀態（uploading／draft／locked）、簽核人、時間、理由 |
 | `feedbacks` | 所屬版本、提出者、內容、XYZ 座標、狀態、提出時間 |
 | `reference_edges` | 新版 → 父版本，或新版 → 它回應的意見 |
-| `events` | 每個操作的類型、操作者、時間，供時間線使用 |
+| `events` | 專案內上傳、意見、關聯、簽核等操作的類型、操作者、時間，供時間線使用 |
 
 ## 12. 常見問題
 
@@ -238,7 +238,7 @@ MinIO 官方已不再提供社群版映像，所以 `docker/minio.Dockerfile` �
 - 手機實機（iPhone、4G 行動網路）已測過公開網址的專案列表、3D 模型顯示、5–10 MB 較大模型與定點標註，皆正常（TC20 通過）；更多機型與網路環境尚未測。
 - 沒有通知功能：工程師上傳新版後，醫師仍需透過其他管道得知。
 - 簽核是設計紀錄輔助，不是具法律效力的電子簽章，也不是醫材品質系統認證。
-- 合作企業負責人已試用並提供書面回覆，詳見期末報告第 5 章。
+- 合作企業負責人最後一次試用為 2026/12/19 早上的線上會議，回饋詳見期末報告第 5 章。
 
 ## 14. 團隊
 
